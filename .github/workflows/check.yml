@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 # The first push to main with a toolchain and its options keeps what takes long to build and prove, for all later ones.
-# Nothing else uses that: a pull request could put something false there, and the weekly run and a release are there to
-# prove everything again.
+# Nothing else uses that: a pull request could put something false into a cache of its own and pass with it later, and
+# the weekly run and a release are there to prove everything again.
 jobs:
   # The promises about the format once more, with a proof checker that is built here from the official source.
   format:
