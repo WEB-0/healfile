@@ -4,13 +4,16 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { restore } from '../docs/heal.js'
+import { protect, restore } from '../docs/heal.js'
 
 const DOCS = new URL('../docs/', import.meta.url)
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', jpg: 'image/jpeg', svg: 'image/svg+xml' }
 const server = createServer(async (request, response) => {
-  const name = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html'
+  // The same page is also at /broken/, where its worker is missing, and at /slow/, where the photo takes a second.
+  const [, fault, name] = /^\/(?:(broken|slow)\/)?(.*)/.exec(new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'))
   try {
+    assert(fault !== 'broken' || name !== 'worker.js')
+    if (fault === 'slow' && name === 'earth.jpg') await new Promise(done => setTimeout(done, 1000))
     const body = await readFile(new URL(name, DOCS))
     response.writeHead(200, { 'content-type': TYPES[name.split('.').pop()] }).end(body)
   } catch {
@@ -25,30 +28,85 @@ const complaints = []
 async function open (locale, width, path = '') {
   const page = await browser.newPage({ locale, viewport: { width, height: 700 } })
   page.setDefaultTimeout(20_000)
-  // Firefox reports damaged pictures, and here they are meant to be damaged.
-  page.on('console', message => message.type() === 'error' && !/Image corrupt or truncated/.test(message.text()) && complaints.push(message.text()))
   page.on('pageerror', error => complaints.push(error.message))
-  page.on('request', request => /^(blob:)?http:\/\/127\.0\.0\.1:/.test(request.url()) || complaints.push(`asks for ${request.url()}`))
+  if (path !== 'broken/') {
+    // Firefox reports damaged pictures, and here they are meant to be damaged.
+    page.on('console', message => message.type() === 'error' && !/Image corrupt or truncated/.test(message.text()) && complaints.push(message.text()))
+    page.on('request', request => /^(blob:)?http:\/\/127\.0\.0\.1:/.test(request.url()) || complaints.push(`asks for ${request.url()}`))
+  }
   await page.goto(home + path)
   return page
 }
 
-// Moves a slider, and compares the result with the one that has to come.
+// Moves a slider, over another value first, and compares the result with the one that has to come. The newest value counts.
 async function move (page, slider, value, result) {
-  await page.locator('#' + slider).evaluate((input, value) => {
-    input.value = value
-    input.dispatchEvent(new Event('input', { bubbles: true }))
+  const old = await page.locator('#' + slider).evaluate((input, value) => {
+    for (const step of [10, value]) {
+      input.value = step
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return document.querySelector('#download').getAttribute('href')
   }, String(value))
+  assert.equal(old, null, 'a copy with other damage is still on offer')
   await done(page)
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.result), result, `${slider} at ${value}`)
+  if (result) assert.equal(await page.evaluate(() => document.documentElement.dataset.result), result, `${slider} at ${value}`)
 }
 const done = page => page.waitForFunction(() => 'result' in document.documentElement.dataset && !('busy' in document.documentElement.dataset))
 
-// Restores the damaged copy that the page offers, and says whether that gives the original.
-async function downloadGives (page, original) {
+// Waits until all of the page is about a new file.
+async function about (page, what, text) {
+  await page.waitForFunction(([what, text]) => document.querySelector(`[data-put=${what}]`).textContent === text, [what, text])
+  await done(page)
+}
+
+// Drops a file on the page.
+async function drop (page, name, bytes) {
+  const dataTransfer = await page.evaluateHandle(([name, bytes]) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([typeof bytes === 'string' ? bytes : new Uint8Array(bytes)], name))
+    return transfer
+  }, [name, bytes])
+  await page.dispatchEvent('main', 'drop', { dataTransfer })
+}
+
+// Drags with the mouse, faster than the page can follow. The numbers are parts of the width.
+async function drag (page, what, from, to) {
+  await page.locator(what).scrollIntoViewIfNeeded()
+  const { x, y, width, height } = await page.locator(what).boundingBox()
+  await page.mouse.move(x + from * width, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + to * width, y + height / 2, { steps: 25 })
+  await page.mouse.up()
+  await done(page)
+}
+
+// Takes the damaged copy that the page offers. All that the page says and shows about it has to be true. (Chromium ignores a
+// download after ten others in quick succession, so no page is checked more often.)
+async function check (page, original) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#download').click()])
-  const restored = restore(new Uint8Array(await readFile(await file.path())))
-  return original === null ? restored === null : restored !== null && original.equals(restored)
+  const copy = new Uint8Array(await readFile(await file.path())), stored = protect(original), restored = restore(copy)
+  const wrong = [...copy.keys()].filter(p => copy[p] !== stored[p]), inFile = wrong.filter(p => p < original.length).length
+  await page.waitForFunction(refused => document.querySelector('#restored').childElementCount === (refused ? 0 : 1), !restored)
+  const shown = await page.evaluate(() => {
+    const text = name => document.querySelector(`[data-put=${name}]`).textContent
+    const style = name => +document.documentElement.style.getPropertyValue(name)
+    return { says: document.querySelector('.result [role=status]').innerText.trim(), more: document.querySelector('.result').innerText,
+      amount: +document.querySelector('#amount').value, percent: +text('percent'), mended: text('mended'), worst: +text('worst'),
+      from: style('--from'), to: style('--to'),
+      frames: [...document.querySelectorAll('.frame')].map(({ children: [file, words] }) => [file.childElementCount > 0, words.offsetHeight > 0]) }
+  })
+  assert(restored === null || original.equals(restored))
+  assert.equal(shown.says, restored ? 'Identical to the original, byte for byte.' : 'Too much damage.')
+  for (const [file, words] of shown.frames) assert.notEqual(file, words) // Words show if and only if there is no file.
+  assert.equal(shown.mended, inFile.toLocaleString('en'))
+  assert.equal(/ is whole\./.test(shown.more), !inFile && wrong.length > 0)
+  // The stretch that is drawn is the one that is overwritten.
+  const { length } = stored, words = length / 255, inWord = new Array(words).fill(0)
+  for (const p of wrong) inWord[p % words]++
+  assert.equal(shown.worst, Math.max(...inWord))
+  assert.equal(shown.percent, shown.amount)
+  assert(wrong.length >= shown.amount / 100 * length * .97 - 3, `${wrong.length} of ${length} bytes are wrong at ${shown.amount} %`)
+  assert(wrong.every(p => p > shown.from * length - 2 && p < shown.to * length + 2))
 }
 
 // How much of the picture in a frame looks different from the photo, and how much of it is empty, in percent.
@@ -82,36 +140,95 @@ await Promise.all([
     console.log(`damaged picture: ${damaged.different} % looks different, ${damaged.empty} % is empty`)
     assert(damaged.different > 20 && damaged.empty < 5)
     assert.deepEqual(restored, { different: 0, empty: 0 })
-    await move(page, 'amount', 6.2, 'same')
-    assert(await downloadGives(page, earth))
-    await move(page, 'amount', 6.3, 'refused')
-    assert(await downloadGives(page, null))
-    for (const place of [0, 50, 100]) await move(page, 'place', place, 'refused')
-    await move(page, 'amount', 6.2, 'same')
-    for (const place of [0, 50, 100]) await move(page, 'place', place, 'same')
+    for (const [amount, result] of [[6.2, 'same'], [6.3, 'refused']]) {
+      await move(page, 'amount', amount, result)
+      for (const place of [0, 50, 90, 100]) {
+        await move(page, 'place', place, result)
+        await check(page, earth)
+      }
+    }
+    // A finger that scrolls the page may begin on a slider. Then the slider goes back.
+    await page.evaluate(() => dispatchEvent(new PointerEvent('pointerdown')))
     await move(page, 'amount', 0, 'same')
+    await page.evaluate(() => dispatchEvent(new PointerEvent('pointercancel')))
+    await done(page)
+    assert.equal(await page.locator('#amount').inputValue(), '6.3')
+    await move(page, 'amount', 0, 'same')
+    await check(page, earth)
+  },
+  async function dragging () {
+    const page = await open('en-US', 1280), value = slider => page.locator('#' + slider).inputValue().then(Number)
+    await done(page)
+    await page.evaluate(() => {
+      window.changes = []
+      new MutationObserver(() => changes.push(performance.now())).observe(document.querySelector('#damaged'), { childList: true })
+    })
+    for (const [from, to] of [[.5, .8], [.8, .4], [.4, .9], [.9, .5]]) {
+      await drag(page, '#amount', from, to)
+      assert(Math.abs(await value('amount') / 10 - to) < .05)
+      await check(page, earth)
+    }
+    const share = await value('amount') / 100, stretch = async () => await value('place') / 100 * (1 - share)
+    for (const [from, to] of [[.26, .7], [.7, 0], [0, .4], [.4, 1]]) { // The stretch moves as far as the mouse.
+      const place = Math.min(1 - share, Math.max(0, await stretch() + to - from))
+      await drag(page, '#bar', from, to)
+      assert(Math.abs(await stretch() - place) < .01)
+      await check(page, earth)
+    }
+    // More than three flashes in a second can cause seizures, and one is two changes.
+    const gaps = await page.evaluate(() => changes.slice(1).map((time, i) => time - changes[i]))
+    assert(gaps.length > 5 && Math.min(...gaps) > 200, `the damaged picture changes after ${gaps.map(Math.round)} ms`)
   },
   async function ownFiles () {
-    const page = await open('en-US', 1280)
+    const page = await open('en-US', 1280, 'slow/') // The first file comes before the photo, which must not replace it.
     for (const file of [text, Buffer.alloc(0), Buffer.from('x'), earth.subarray(0, 5000)]) {
       await page.locator('#file').setInputFiles({ name: 'own.jpg', mimeType: 'image/jpeg', buffer: file })
-      await done(page)
-      await move(page, 'amount', 6.2, 'same')
-      assert(await downloadGives(page, file), `${file.length} bytes`)
-      await move(page, 'amount', 10, 'refused')
+      await about(page, 'size', file.length.toLocaleString('en'))
+      for (const [amount, place, result] of [[6.2, 25, 'same'], [10, 100, 'refused']]) {
+        await move(page, 'place', place)
+        await move(page, 'amount', amount, result)
+        await check(page, file)
+        const { length } = await page.locator('#damaged').innerText()
+        assert(length < 4000, `${length} letters stand in the frame`)
+      }
     }
+    await drop(page, 'dropped.txt', String(text))
+    await about(page, 'name', 'dropped.txt')
+    await drop(page, 'large', 20_000_001) // The file before stays.
+    await page.locator('.if-large').first().waitFor()
+    await move(page, 'amount', 5, 'same')
+    await check(page, text)
   },
   async function languages () {
     for (const [locale, path, language] of [['ko-KR', '', 'ko'], ['en-US', '?lang=ko', 'ko'], ['fr-FR', '', 'en']]) {
       const page = await open(locale, 360, path), shown = () => page.evaluate(() => document.documentElement.lang)
       assert.equal(await shown(), language)
-      const korean = /[가-힣]/.test(await page.locator('h1').innerText())
-      assert.equal(korean, language === 'ko')
+      for (const words of [await page.title(), await page.locator('h1').innerText()]) assert.equal(/[가-힣]/.test(words), language === 'ko')
       await page.locator('#language').click()
       assert.notEqual(await shown(), language)
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth)
+      await move(page, 'place', 100, 'same') // The arrow beside the stretch must not make the page wider.
+      const [wide, wrong] = await page.evaluate(() => [document.documentElement.scrollWidth, [...document.querySelectorAll('.en, .ko')]
+        .filter(words => words.getClientRects().length && !words.classList.contains(document.documentElement.lang)).map(words => words.textContent)])
       assert(wide <= 360, `the page is ${wide} wide on a phone of 360`)
+      assert.deepEqual(wrong, [])
+      assert.deepEqual(await page.evaluate(() => { // Words that are in no language would show in both.
+        const loose = [], walk = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT)
+        while (walk.nextNode()) if (/\p{L}/u.test(walk.currentNode.data) && !walk.currentNode.parentElement.closest('.en, .ko, code, [data-put], noscript')) loose.push(walk.currentNode.data)
+        return loose
+      }), [])
     }
+  },
+  async function withoutWorker () {
+    const page = await open('en-US', 1280, 'broken/')
+    await page.locator('.if-broken').first().waitFor()
+    await page.locator('#amount').press('ArrowRight')
+    await page.waitForTimeout(500)
+    assert(await page.locator('.if-broken').first().isVisible() && !await page.locator('.wait').isVisible())
+    // The page can't send anything to another site. (This stands here because complaints don't count on this page.)
+    assert.equal(await page.evaluate(() => new Promise(done => {
+      addEventListener('securitypolicyviolation', event => done(event.effectiveDirective))
+      fetch('http://localhost:9/', { method: 'POST', body: 'x' }).catch(() => setTimeout(done, 1000, 'nothing stopped it'))
+    })), 'connect-src')
   }
 ].map(attempt => attempt()))
 await browser.close()

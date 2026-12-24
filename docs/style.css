@@ -36,10 +36,11 @@ html[lang=en] .ko, html[lang=ko] .en,
 html:not([data-result=same]) .if-same, html:not([data-result=refused]) .if-refused, html[data-problem] .if-same, html[data-problem] .if-refused,
 html:not([data-hit=file]) .if-file, html:not([data-hit=added]) .if-added, html:not([data-hit=nothing]) .if-nothing,
 html:not([data-problem=large]) .if-large, html:not([data-problem=unreadable]) .if-unreadable, html:not([data-problem=broken]) .if-broken,
-html:not([data-own]) #sample, html[data-moved] .hint { display: none }
+html:not([data-own]) #sample, html[data-moved] .hint,
+html[data-hit=nothing] .hint, html[data-hit=nothing] .stretch::before, html[data-hit=nothing] .stretch::after { display: none }
 
 * { box-sizing: border-box; margin: 0 }
-html { font: 400 16px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; background: var(--ground); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-padding: 240px 0 24px }
+html { font: 400 16px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; background: var(--ground); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-padding: 280px 0 24px }
 html[lang=ko] { word-break: keep-all }
 h1, h2 { line-height: 1.13; letter-spacing: -.035em; font-weight: 750; text-wrap: balance }
 h2 { font-size: 26px }
@@ -55,8 +56,10 @@ header { height: 48px; align-items: center }
 
 /* The two halves */
 .machine { display: flex; flex-direction: column }
-h1, .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gap) }
-h1 { font-size: min(30px, 7.7vw); padding-bottom: 12px }
+h1 { display: flex; flex-wrap: wrap; column-gap: var(--gap) }
+h1 > * { flex: 1 1 calc(50% - var(--gap) / 2) }
+.pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gap) }
+h1 { font-size: min(30px, 7.4vw); padding-bottom: 12px }
 h1 > *, figcaption { padding-left: 15px }
 h1 > :last-child, figure:last-child figcaption { padding-left: 11px }
 .lead { order: 1; padding: 20px var(--edge) 0 }
@@ -65,14 +68,14 @@ figure { min-width: 0 }
 .frame { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper) }
 .frame > * { position: absolute; inset: 0 }
 .frame > p { display: none; place-content: center; padding: 16px; font-weight: 700; text-wrap: balance }
-html[data-result] .frame > :empty + p { display: grid }
-#damaged:empty + p { background: var(--damage); color: var(--on) }
-#restored:empty + p { background: var(--ground); border: 2px dashed var(--line); border-bottom: 0 }
+html[data-result] .frame > [hidden] + p { display: grid }
+#damaged[hidden] + p { background: var(--damage); color: var(--on) }
+#restored[hidden] + p { background: var(--ground); border: 2px dashed var(--line); border-bottom: 0 }
 .frame img { display: block; width: 100%; height: 100%; object-fit: contain }
 pre { --line-height: 17px; font: 13px/var(--line-height) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 11px 0; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; height: calc(round(down, 100% - 8px, var(--line-height)) + 8px) } /* only whole lines */
 mark { background: var(--damage); color: var(--on); unicode-bidi: isolate }
 #restored mark { background: var(--repair) }
-figcaption { height: var(--plate); line-height: var(--plate); font-weight: 700; font-size: 15px; color: var(--on); background: var(--damage) }
+figcaption { display: grid; align-content: center; min-height: var(--plate); line-height: 1.2; font-weight: 700; font-size: 15px; color: var(--on); background: var(--damage) }
 figure:last-child figcaption { background: var(--repair) }
 
 .flow { position: relative; height: calc(var(--funnel) + 2px); margin: -1px 0 }
@@ -86,9 +89,9 @@ html:not([data-hit=file]) figure:first-child figcaption,
 html[data-result=refused] figure:last-child figcaption, html[data-result=refused] .healed { background: var(--line); color: var(--ink) }
 
 /* The bar, which is the place, and the amount. Both stay in sight while the table below is. */
-.controls { position: sticky; top: 0; z-index: 1; background: linear-gradient(transparent 2px, var(--ground) 0); padding: 0 var(--edge) 8px }
+.controls { position: sticky; top: 0; z-index: 1; background: linear-gradient(transparent 2px, var(--ground) 0); padding: 0 var(--edge) 8px; overflow-x: clip }
 .controls::after { content: ''; position: absolute; inset: 100% 0 auto; height: 16px; background: linear-gradient(var(--ground), transparent); pointer-events: none }
-.bar { position: relative; height: var(--bar); background: linear-gradient(to right, var(--file) calc(100% * var(--size)), var(--repair) 0); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none }
+.bar { position: relative; height: var(--bar); background: linear-gradient(to right, var(--file) calc(100% * var(--size)), var(--repair) 0); touch-action: pan-y pinch-zoom; cursor: pointer; user-select: none; -webkit-user-select: none }
 #place { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none } /* page.js moves it, or the keys do */
 .stretch { position: absolute; top: 0; bottom: 0; left: calc(100% * var(--from)); width: calc(100% * var(--share)); background: var(--noise), var(--damage); image-rendering: pixelated; box-shadow: -3px 0 var(--ground), 3px 0 var(--ground); cursor: grab }
 .stretch:active { cursor: grabbing }
@@ -97,19 +100,21 @@ html[data-result=refused] figure:last-child figcaption, html[data-result=refused
 .stretch::after { left: calc(100% + 11px); clip-path: polygon(100% 50%, 0 0, 0 100%) }
 #place:focus-visible + .stretch { outline: 3px solid var(--focus); outline-offset: 3px }
 .hint { position: absolute; left: calc(100% + 30px); line-height: var(--bar); color: var(--ground); white-space: nowrap; font-size: 15px }
-.legend { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 20px; color: var(--soft); padding: 5px 0 16px; white-space: nowrap }
+.legend { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 20px; color: var(--soft); padding: 5px 0 16px; white-space: pre }
 .legend b { font-weight: 650; color: var(--ink) }
-.legend > :first-child { overflow: hidden; text-overflow: ellipsis }
+.legend > :first-child { display: flex; min-width: 0; overflow: hidden }
+.legend > :first-child b { overflow: hidden; text-overflow: ellipsis }
 
 .amount { position: relative; --run: calc(100% - 24px) }
 .amount label, .result strong { font-size: 18px; line-height: 26px }
+.amount label { display: block; max-width: calc(11px + var(--run) * .627) }
 .amount b { font-weight: 700; margin-left: 4px }
 .amount::before { content: ''; position: absolute; left: 0; right: 0; bottom: 18px; height: 8px; background:
   linear-gradient(to right, var(--damage) calc(12px + var(--run) * 10 * var(--share)), transparent 0),
   linear-gradient(to right, var(--file) calc(12px + var(--run) * .627), transparent 0),
   repeating-linear-gradient(to right, var(--soft) 0 2px, transparent 0 6px) }
-.limit { position: absolute; left: calc(11px + var(--run) * .627); top: 2px; height: 58px; border-left: 2px solid var(--ink); padding-left: 7px; font-size: 14px; line-height: 26px; color: var(--soft) }
-#amount { position: relative; display: block; appearance: none; background: none; width: calc(100% + 20px); height: 44px; margin: 0 -10px; touch-action: pan-y; cursor: pointer }
+.limit { position: absolute; left: calc(11px + var(--run) * .627); top: 2px; bottom: 10px; border-left: 2px solid var(--ink); padding-left: 7px; font-size: 14px; line-height: 26px; color: var(--soft) }
+#amount { position: relative; display: block; appearance: none; background: none; width: calc(100% + 20px); height: 44px; margin: 0 -10px; touch-action: pan-y pinch-zoom; cursor: pointer }
 #amount::-webkit-slider-runnable-track { height: 44px }
 #amount::-webkit-slider-thumb { appearance: none; box-sizing: border-box; width: 44px; height: 44px; border: solid transparent; border-width: 4px 10px; padding: 3px; background: linear-gradient(var(--ink), var(--ink)) content-box, linear-gradient(var(--ground), var(--ground)) padding-box }
 #amount::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; border: solid transparent; border-width: 4px 10px; border-radius: 0; padding: 3px; background: linear-gradient(var(--ink), var(--ink)) content-box, linear-gradient(var(--ground), var(--ground)) padding-box }
@@ -121,12 +126,12 @@ html[data-result=refused] figure:last-child figcaption, html[data-result=refused
 .wait { position: absolute; inset: 0; visibility: hidden }
 html[data-busy] .result p { visibility: hidden; transition: visibility 0s .3s }
 html[data-busy] .result .wait { visibility: visible }
-html[data-busy] #restored { opacity: .3; transition: opacity 0s .3s }
+html[data-busy] #restored, #download:not([href]) { opacity: .3; transition: opacity 0s .3s }
 
 /* What else can be done with it */
 .files { order: 2; display: grid; gap: 28px; padding: 24px var(--edge) }
-.files p { padding-top: 8px; color: var(--soft) }
-.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; margin-right: 8px; border: 2px solid var(--ink); background: none; color: inherit; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer }
+.files p { color: var(--soft) }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; margin: 0 8px 8px 0; border: 2px solid var(--ink); background: none; color: inherit; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer }
 label.button { background: var(--ink); color: var(--ground) }
 #file:focus-visible + .button { outline: 3px solid var(--focus); outline-offset: 2px }
 noscript { display: block; padding: 0 var(--edge) 12px; font-weight: 700 }
@@ -136,16 +141,16 @@ code { font: .92em/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
 /* The table, and the one column of it that is hit the most */
 .why { order: 3; padding: 40px var(--edge); display: grid; gap: 20px }
 .text { display: grid; gap: 12px }
-.drawing { display: grid; grid-template-columns: 1fr 44px var(--column) 98px; height: calc(255 * var(--row)) }
+.drawing { display: grid; grid-template-columns: 1fr 44px var(--column) minmax(min-content, 98px); height: calc(255 * var(--row)) }
 .table { position: relative; background: linear-gradient(var(--file) 87.45%, var(--repair) 0) }
 .band { position: absolute; inset: 0; background: var(--noise), var(--damage); image-rendering: pixelated;
   --left: calc(100% * var(--first)); --right: calc(100% * var(--end)); --one: calc(100% / 255); --top: calc(var(--one) * var(--begin)); --bottom: calc(var(--one) * var(--last));
   clip-path: polygon(var(--left) var(--top), 100% var(--top), 100% var(--bottom), var(--right) var(--bottom), var(--right) calc(var(--bottom) + var(--one)), 0 calc(var(--bottom) + var(--one)), 0 calc(var(--top) + var(--one)), var(--left) calc(var(--top) + var(--one))) }
-.of-file, .of-repair { position: absolute; left: 12px; font-size: 14px }
-.of-file { top: 8px; color: var(--ground) }
-.of-repair { bottom: 8px; color: var(--on) }
+.of-file, .of-repair { position: absolute; left: 8px; padding: 0 4px; font-size: 14px; line-height: 1.3 }
+.of-file { top: 8px; color: var(--ground); background: var(--file) }
+.of-repair { bottom: 8px; color: var(--on); background: var(--repair) }
 .lens { background: var(--damage); clip-path: polygon(0 calc(100% / 255 * var(--begin)), 100% 0, 100% calc(100% / 26 * var(--worst)), 0 calc(100% / 255 * var(--last))) }
-.column { position: relative; background: linear-gradient(var(--repair) calc(100% * 16 / 26), var(--paper) 0) }
+.column { position: relative; background: var(--paper) }
 .wrong { position: absolute; inset: 0; background: var(--noise) 0 0 / 3200% calc(100% * 32 / 26), var(--damage); image-rendering: pixelated; clip-path: inset(0 0 calc(100% - 100% / 26 * var(--worst))) }
 .column::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(transparent 0 calc(100% / 26 - 2px), var(--ground) 0 calc(100% / 26)) }
 .of-wrong, .of-limit { grid-area: 1 / 4; padding-left: 10px; font-size: 14px; line-height: 1.35 }
@@ -158,16 +163,15 @@ code { font: .92em/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
 footer { flex-wrap: wrap; gap: 4px 24px; padding-block: 24px 40px; font-size: 14px }
 footer a { line-height: 44px }
 
-/* When the page opens, each colour rises from the bar to its picture. */
+/* When the page opens, each colour rises from the bar to its picture. The pink one also does so when the stretch comes back onto the file. */
 @media (prefers-reduced-motion: no-preference) {
   .flow i { mask: linear-gradient(#000, #000) bottom / 100% 100% no-repeat; animation: rise .45s ease-out backwards }
   .flow .healed { animation-delay: .2s }
   @keyframes rise { from { mask-size: 100% 0 } }
 }
 
-html[data-drop] .machine { outline: 6px dashed var(--damage); outline-offset: -6px }
+html[data-drop]::after { content: ''; position: fixed; inset: 0; z-index: 2; border: 6px dashed var(--damage); pointer-events: none }
 @media (hover: none) { .if-mouse { display: none } }
-@media (max-height: 500px) { .controls { position: static } } /* a phone on its side has no room to spare */
 
 @media (min-width: 760px) {
   :root { --edge: 0px; --gap: 8px; --plate: 32px; --bar: 46px; --funnel: clamp(48px, var(--high) * .08, 96px); --row: 1.6px; --column: 52px; --wide: min(100vw - 64px, max(660px, (var(--high) - 316px - var(--funnel)) * 8 / 3), 1240px) }
@@ -175,16 +179,26 @@ html[data-drop] .machine { outline: 6px dashed var(--damage); outline-offset: -6
   body { width: var(--wide); margin: 0 auto }
   header { height: 44px }
   h1 { font-size: clamp(29px, var(--wide) * .044, 48px); line-height: 1.2; padding-bottom: 0; align-items: end }
-  html[lang=ko] h1 { font-size: clamp(min(30px, var(--high) * .036), var(--wide) * .033, 40px); line-height: 1.25; padding-block: .125em }
+  html[lang=ko] h1 { font-size: min(var(--wide) * .033, 40px); line-height: 1.25; padding-block: .125em }
   h1 > *, h1 > :last-child { padding: 0 }
+  .controls { overflow-x: visible } /* the focus ring may stand out, and there is room beside it */
   figcaption, figure:last-child figcaption { padding-left: 14px; font-size: 16px }
   pre { --line-height: 20px; font-size: 15px; padding-inline: 14px }
-  .amount label, .result strong { font-size: 20px }
+  .amount label, .result strong { font-size: clamp(18px, var(--wide) * .027, 20px) }
   .lead, .settings, .files, .why, .proof { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--gap); align-items: start }
   .lead { order: 0; padding: 0 0 12px }
   .legend { padding-bottom: 8px }
   .amount { margin-right: 40px }
   .why { grid-template-rows: auto 1fr; row-gap: 12px }
   .text, .files > :first-child, .proof > :first-child { padding-right: 40px }
-  .drawing { grid-area: 1 / 2 / 3; grid-template-columns: 1fr 72px var(--column) 130px }
+  .drawing { grid-area: 1 / 2 / 3; grid-template-columns: 1fr 72px var(--column) minmax(min-content, 130px) }
+}
+
+/* A phone on its side has no room to spare. The controls don't stick, and the pictures are low, so that all of it is in sight. */
+@media (max-height: 500px) { .controls { position: relative } }
+@media (max-height: 500px) and (min-width: 640px) and (pointer: coarse) {
+  :root { --funnel: 24px }
+  .frame { aspect-ratio: 3; background: none }
+  .settings { display: grid; grid-template-columns: 1fr 1fr }
+  .amount { margin-right: 24px }
 }
