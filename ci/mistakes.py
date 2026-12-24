@@ -18,12 +18,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROTECT = "protect/src/main.rt"
 RESTORE = "restore/src/main.rt"
 LIBRARY = "healfile/src/lib.rt"
+CHECKSUM = "healfile/src/crc.rt"
 FIELD = "coilmend/src/field.rt"
 
 # Where the refusal has to come from, as Rattle prints it.
 IN_PROTECT = "--> protect/proofs/Lib.antt:"
 IN_RESTORE = "--> restore/proofs/Lib.antt:"
 IN_LIBRARY = "--> healfile/proofs/Goals.antt:"
+IN_CHECKSUM = "--> healfile/proofs/ChecksumGoals.antt:"
 IN_TABLES = "--> coilmend/proofs/TableGoals.antt:"
 
 # The file, what is wrong with it, the right text, the wrong text, and where that has to be refused.
@@ -45,7 +47,10 @@ MISTAKES = [
         "mend::mend(&torn, 30)",
         "`nearest` has goals that its tactic doesn't prove",
     ),
-    (LIBRARY, "counts the words wrongly at the end", "file.len() / SIZE + 1 != n", "file.len() / SIZE != n", IN_LIBRARY),
+    (LIBRARY, "counts the words wrongly at the end", "content.len() / SIZE + 1 != n", "content.len() / SIZE != n", IN_LIBRARY),
+    (LIBRARY, "writes the checksum the wrong way round", "to_le_bytes()", "to_be_bytes()", IN_LIBRARY),
+    (LIBRARY, "takes some wrong checksums for right", "if sum != wanted", "if sum > wanted", IN_CHECKSUM),
+    (CHECKSUM, "has one wrong number in its table", "0x00000000, 0x77073096,", "0x00000000, 0x77073097,", IN_CHECKSUM),
     (FIELD, "has one wrong number in a table", "512, 0, 1, 25,", "512, 0, 1, 26,", IN_TABLES),
     # A build still passes with these two.
     (

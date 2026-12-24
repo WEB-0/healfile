@@ -1,0 +1,136 @@
+-- What the code does with the checksum is what the format says.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.healfile.specs.Format use crc32, crc_bits, crc_byte, low_bytes, sealed
+from native.Bits use
+    bit_xor-div-two-pow, bit_xor-mod-two-pow, bit_xor-zero, bit_xor_assoc, bit_xor_comm, digit_laws,
+    eq_of_test_bit-eq
+from native.Bool use eqb
+from native.List use
+    drop, drop_left, length, length-append, length-take_of_le, take, take-append-drop, take_left
+from native.Nat use div-eq_of_lt, mul_assoc, pow-suc
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A byte at a time
+
+abbrev crc_bit : ℕ → ℕ
+crc_bit state = cond (eqb (state % 2) 1) (bit_xor (state / 2) 0xedb88320) (state / 2)
+
+-- What stands above the lowest bit only moves down.
+bit-of-sum : (low high : ℕ) → crc_bit (bit_xor low (high * 2)) ≡ bit_xor (crc_bit low) high
+bit-of-sum low high =
+    let odd : bit_xor low (high * 2) % 2 ≡ low % 2 =
+      bit_xor-mod-two-pow 1 low (high * 2)
+      ∙ ap (bit_xor (low % 2)) nothing
+      ∙ bit_xor-zero (low % 2) in
+    let half : bit_xor low (high * 2) / 2 ≡ bit_xor (low / 2) high =
+      bit_xor-div-two-pow 1 low (high * 2) ∙ ap (bit_xor (low / 2)) whole in
+    ap
+      (λ digit.
+        cond (eqb digit 1) (bit_xor (bit_xor low (high * 2) / 2) 0xedb88320)
+          (bit_xor low (high * 2) / 2))
+      odd
+    ∙ ap (λ rest. cond (eqb (low % 2) 1) (bit_xor rest 0xedb88320) rest) half
+    ∙ go (eqb (low % 2) 1)
+  where
+    nothing : high * 2 % 2 ≡ 0
+    nothing = omega
+
+    whole : high * 2 / 2 ≡ high
+    whole = omega
+
+    go : (is_odd : Bool)
+        → cond is_odd (bit_xor (bit_xor (low / 2) high) 0xedb88320) (bit_xor (low / 2) high)
+          ≡ bit_xor (cond is_odd (bit_xor (low / 2) 0xedb88320) (low / 2)) high
+    go true =
+        bit_xor_assoc (low / 2) high 0xedb88320
+        ∙ ap (bit_xor (low / 2)) (bit_xor_comm high 0xedb88320)
+        ∙ sym (bit_xor_assoc (low / 2) 0xedb88320 high)
+    go false = refl
+
+bits-of-sum : (count low high : ℕ)
+    → crc_bits count (bit_xor low (high * 2 ^ count)) ≡ bit_xor (crc_bits count low) high
+bits-of-sum zero low high = ap (bit_xor low) one
+  where
+    one : high * 2 ^ 0 ≡ high
+    one = omega
+bits-of-sum (suc count) low high =
+    ap (λ it. crc_bits count (crc_bit (bit_xor low it))) twice
+    ∙ ap (crc_bits count) (bit-of-sum low (high * 2 ^ count))
+    ∙ bits-of-sum count (crc_bit low) high
+  where
+    twice : high * 2 ^ suc count ≡ high * 2 ^ count * 2
+    twice = ap (λ it. high * it) (pow-suc 2 count) ∙ sym (mul_assoc high (2 ^ count) 2)
+
+split : (n : ℕ) → n ≡ bit_xor (n % 2 ^ 8) (n / 2 ^ 8 * 2 ^ 8)
+split n = eq_of_test_bit-eq _ _ λ i. simp digit_laws grind_qf
+
+-- So a table with what becomes of every byte is enough.
+pub by-table : (state byte : ℕ)
+    → byte < 256
+    → crc_byte state byte ≡ bit_xor (crc_bits 8 (bit_xor state byte % 256)) (state / 2 ^ 8)
+unfolding crc_byte
+by-table state byte small =
+    let it = bit_xor state byte in
+    ap (crc_bits 8) (split it)
+    ∙ bits-of-sum 8 (it % 2 ^ 8) (it / 2 ^ 8)
+    ∙ ap (bit_xor (crc_bits 8 (it % 256))) (
+        bit_xor-div-two-pow 8 state byte
+        ∙ ap (bit_xor (state / 2 ^ 8)) (div-eq_of_lt {n = byte} {m = 256} small)
+        ∙ bit_xor-zero (state / 2 ^ 8))
+
+-- ---- The checksum at the end of `content`. The code reads that through a borrow, as `shown`.
+
+abbrev number : List ℕ → ℕ
+number [] = 0
+number (byte ∷ rest) = byte + 256 * number rest
+
+number-of-low : (n : ℕ) → n < 2 ^ 32 → number (low_bytes 4 n) ≡ n
+number-of-low n small = omega small
+
+pub too-short :
+    (content shown other : List ℕ) → shown ≡ content → content ≡ sealed other → 4 ≤ length shown
+too-short content shown other same seals =
+    omega (ap length (same ∙ seals), length-append other (low_bytes 4 (crc32 other)))
+
+mod _ (content shown file : List ℕ) (same : shown ≡ content)
+    (front : file ≡ take (length shown - 4) shown) where
+  pub is-cut : (size : ℕ) (cut : List ℕ) → size ≡ length file → cut ≡ take size content → cut ≡ file
+  is-cut size cut long is =
+      let count : size ≡ length shown - 4 =
+        long ∙ ap length front ∙ length-take_of_le (length shown - 4) shown omega in
+      is ∙ ap (λ n. take n content) count ∙ ap (take (length shown - 4)) (sym same) ∙ sym front
+
+  before : (other : List ℕ) → content ≡ sealed other → length shown - 4 ≡ length other
+  before other seals =
+      omega (ap length (same ∙ seals), length-append other (low_bytes 4 (crc32 other)))
+
+  pub is-that : (other : List ℕ) → content ≡ sealed other → file ≡ other
+  is-that other seals =
+      front
+      ∙ ap (λ n. take n shown) (before other seals)
+      ∙ ap (take (length other)) (same ∙ seals)
+      ∙ take_left other (low_bytes 4 (crc32 other))
+
+  mod _ (end : List ℕ) (sum wanted : ℕ) (back : end ≡ drop (length shown - 4) shown)
+      (is-sum : sum ≡ crc32 file) (is-wanted : low_bytes 4 wanted ≡ end) where
+    pub is-sealed : sum ≡ wanted → content ≡ sealed file
+    is-sealed right =
+        sym same
+        ∙ sym (take-append-drop (length shown - 4) shown)
+        ∙ ap (λ it. it ++ drop (length shown - 4) shown) (sym front)
+        ∙ ap (λ it. file ++ it) (sym back ∙ sym is-wanted ∙ ap (low_bytes 4) (sym right ∙ is-sum))
+
+    pub is-right :
+        (other : List ℕ) → content ≡ sealed other → sum < 2 ^ 32 → wanted < 2 ^ 32 → sum ≡ wanted
+    is-right other seals small small-wanted =
+        let same-end : low_bytes 4 wanted ≡ low_bytes 4 sum =
+          is-wanted
+          ∙ back
+          ∙ ap (λ n. drop n shown) (before other seals)
+          ∙ ap (drop (length other)) (same ∙ seals)
+          ∙ drop_left other (low_bytes 4 (crc32 other))
+          ∙ ap (low_bytes 4) (ap crc32 (sym (is-that other seals)) ∙ sym is-sum) in
+        sym (number-of-low sum small) ∙ ap number (sym same-end) ∙ number-of-low wanted small-wanted

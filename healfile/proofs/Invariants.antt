@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
-from Rattle.healfile.specs.Format use table, word
+from Rattle.healfile.specs.Format use crc_from, table, word
 from Rattle.healfile.specs.Steps use AreMended
 use Rattle.healfile.specs.Steps as steps
 use Rattle.healfile.crate.given {𝓁} as given
@@ -46,4 +46,9 @@ abbrev pub unpadded : given.unpadded-given
 unpadded = record {
   zeros = λ now. steps.unpadded now.body ≡ steps.unpadded now.args.body;
   zeros-measure = λ now. length now.body;
+}
+
+abbrev pub crc-crc32 : given.crc-crc32-given
+crc-crc32 = record {
+  loop-byte = λ now. crc_from now.state now.byte-iterator ≡ crc_from 0xffffffff now.file.now;
 }

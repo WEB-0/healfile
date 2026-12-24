@@ -1,11 +1,13 @@
 -- The format of a protected file, and what it promises. FORMAT.md says the same in words.
 -- A word is `size` bytes of the file and `checks` bytes for repair. The words lie side by side, one byte of each in turn.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.coilmend.specs.Code use parity
 from Rattle.coilmend.specs.Mend use differences
+from native.Bool use eqb
 from native.List use get_or, length, replicate
+from std.Bool use cond
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
@@ -15,14 +17,41 @@ abbrev pub table : {A : Type 0} (n : ℕ) → (ℕ → A) → List A
 table zero f = []
 table (suc n) f = f 0 ∷ table n λ i. f (suc i)
 
+-- ---- The checksum: CRC-32, as in zip files
+
+abbrev pub crc_bits : (count state : ℕ) → ℕ
+crc_bits zero state = state
+crc_bits (suc count) state =
+    crc_bits count (cond (eqb (state % 2) 1) (bit_xor (state / 2) 0xedb88320) (state / 2))
+
+unfoldable pub crc_byte : (state byte : ℕ) → ℕ
+crc_byte state byte = crc_bits 8 (bit_xor state byte)
+
+abbrev pub crc_from : (state : ℕ) → List ℕ → ℕ
+crc_from state [] = state
+crc_from state (byte ∷ rest) = crc_from (crc_byte state byte) rest
+
+unfoldable pub crc32 : List ℕ → ℕ
+crc32 file = bit_xor (crc_from 0xffffffff file) 0xffffffff
+
+-- The lowest `count` bytes of a number, the lowest first.
+abbrev pub low_bytes : (count number : ℕ) → List ℕ
+low_bytes zero _ = []
+low_bytes (suc count) number = number % 256 ∷ low_bytes count (number / 256)
+
 -- ---- What is written
 
-abbrev pub words : (size : ℕ) → List ℕ → ℕ
-words size file = length file / size + 1
+-- The file, and its checksum in 4 bytes.
+abbrev pub sealed : List ℕ → List ℕ
+sealed file = file ++ low_bytes 4 (crc32 file)
 
--- The file, a 1, and zeros, so that it fills the words.
+abbrev pub words : (size : ℕ) → List ℕ → ℕ
+words size file = length (sealed file) / size + 1
+
+-- After those come a 1, and zeros, so that it all fills the words.
 abbrev pub padded : (size : ℕ) → List ℕ → List ℕ
-padded size file = file ++ 1 ∷ replicate (size * words size file - length file - 1) 0
+padded size file =
+    sealed file ++ 1 ∷ replicate (size * words size file - length (sealed file) - 1) 0
 
 -- Byte `place * n + which` of a file belongs to word `which` of n.
 abbrev pub column : (height n : ℕ) → List ℕ → (which : ℕ) → List ℕ

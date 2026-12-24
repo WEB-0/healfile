@@ -2,7 +2,7 @@
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
 from Rattle.healfile.crate.proofs.FormatLaws use get-table, height-fits, length-table, same-table
-from Rattle.healfile.specs.Format use padded, protect, table, word, words
+from Rattle.healfile.specs.Format use crc32, low_bytes, padded, protect, sealed, table, word, words
 from Rattle.healfile.specs.Steps use woven
 from native.List use
     get_or, length, length-append, length-replicate, length-take, replicate, take, take_of_length-le
@@ -25,18 +25,19 @@ woven-words file parts are =
             (ap (λ all. get_or all (at % n) []) are
               ∙ get-table n part (at % n) [] (mod-lt at omega))
 
--- The file, a 1, and as many zeros as `resize` adds.
+-- The file, its checksum, a 1, and as many zeros as `resize` adds.
 resized : (file : List ℕ) (n : ℕ)
     → n ≡ words 223 file
-    → take (223 * n) (file ++ [ 1 ]) ++ replicate (223 * n - length (file ++ [ 1 ])) 0
+    → take (223 * n) (sealed file ++ [ 1 ]) ++ replicate (223 * n - length (sealed file ++ [ 1 ])) 0
       ≡ padded 223 file
 resized file n is =
-    let long = length-append file [ 1 ] in
+    let front = sealed file in
+    let long = length-append front [ 1 ] in
     let fits = height-fits 223 file omega in
-    ap (λ front. front ++ replicate (223 * n - length (file ++ [ 1 ])) 0)
-      (take_of_length-le (file ++ [ 1 ]) (omega (is, long, fits)))
-    ∙ append_assoc file [ 1 ] (replicate (223 * n - length (file ++ [ 1 ])) 0)
-    ∙ ap (λ k. file ++ 1 ∷ replicate k 0) (omega (is, long))
+    ap (λ it. it ++ replicate (223 * n - length (front ++ [ 1 ])) 0)
+      (take_of_length-le (front ++ [ 1 ]) (omega (is, long, fits)))
+    ∙ append_assoc front [ 1 ] (replicate (223 * n - length (front ++ [ 1 ])) 0)
+    ∙ ap (λ k. front ++ 1 ∷ replicate k 0) (omega (is, long))
 
 pub length-resized :
     (list : List ℕ) (n : ℕ) → length (take n list ++ replicate (n - length list) 0) ≡ n
@@ -44,18 +45,28 @@ length-resized list n = omega (length-append (take n list) (replicate (n - lengt
     length-take n list, length-replicate {A = ℕ} (n - length list) 0)
 
 -- What `protect` has made before it starts with the words.
-pub body-of : (file empty with-file with-one body : List ℕ) (size n : ℕ)
+pub body-of : (file empty with-file with-sum with-one body sum : List ℕ) (crc size n : ℕ)
+    → crc ≡ crc32 file
+    → sum ≡ low_bytes 4 crc
     → size ≡ length file
-    → n ≡ size / 223 + 1
+    → n ≡ (size + 4) / 223 + 1
     → empty ≡ []
     → with-file ≡ empty ++ file
-    → with-one ≡ with-file ++ [ 1 ]
+    → with-sum ≡ with-file ++ sum
+    → with-one ≡ with-sum ++ [ 1 ]
     → body ≡ take (223 * n) with-one ++ replicate (223 * n - length with-one) 0
     → (n ≡ words 223 file) × (body ≡ padded 223 file)
-body-of file empty with-file with-one body size n long count nothing one two three =
-    let same : n ≡ words 223 file = count ∙ ap (λ s. s / 223 + 1) long in
-    let so-far : with-one ≡ file ++ [ 1 ] =
-      two ∙ ap (λ it. it ++ [ 1 ]) (one ∙ ap (λ it. it ++ file) nothing) in
+body-of file empty with-file with-sum with-one body sum crc size n is-crc is-sum long count nothing
+      one more two three =
+    let bytes : sum ≡ low_bytes 4 (crc32 file) = is-sum ∙ ap (low_bytes 4) is-crc in
+    let same : n ≡ words 223 file =
+      count ∙ ap (λ s. s / 223 + 1) (omega (long, length-append file (low_bytes 4 (crc32 file)))) in
+    let so-far : with-one ≡ sealed file ++ [ 1 ] =
+      two
+      ∙ ap (λ it. it ++ [ 1 ])
+          (more
+            ∙ ap (λ it. it ++ sum) (one ∙ ap (λ it. it ++ file) nothing)
+            ∙ ap (λ it. file ++ it) bytes) in
     (same,
       three
         ∙ ap (λ it. take (223 * n) it ++ replicate (223 * n - length it) 0) so-far

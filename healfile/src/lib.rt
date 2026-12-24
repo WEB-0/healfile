@@ -5,7 +5,10 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod crc;
+
 use coilmend::{code, mend};
+use crc::crc32;
 
 ghost { from Rattle.coilmend.specs.Bytes use AreBytes };
 ghost { from Rattle.coilmend.specs.Mend use IsNear };
@@ -18,13 +21,15 @@ const SIZE: usize = 223;
 const CHECKS: u8 = 32;
 const WORD: usize = 255;
 
-/// The file, and after it the bytes that repair it.
+/// The file, and after it its checksum and the bytes that repair it.
 pub fn protect(file: &[u8]) -> Vec<u8>
     ensures { result ≡ format.protect 223 32 file.now }
 {
-    let n = file.len() / SIZE + 1;
+    let sum = crc32(file).to_le_bytes();
+    let n = (file.len() + 4) / SIZE + 1;
     let mut body = Vec::with_capacity(SIZE * n);
     body.extend_from_bytes(file);
+    body.extend_from_bytes(&sum);
     body.push(1);
     body.resize_with_copies(SIZE * n, 0);
 
@@ -55,13 +60,13 @@ pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
     let Some(words) = mended(stored, n) else {
         return None
     };
-    let Some(file) = unpadded(weave(&words, SIZE * n)) else {
+    let Some(content) = unpadded(weave(&words, SIZE * n)) else {
         return None
     };
-    if file.len() / SIZE + 1 != n {
+    if content.len() / SIZE + 1 != n {
         return None;
     }
-    Some(file)
+    unsealed(content)
 }
 
 /// The byte at `which` and each n-th after it, `height` in all.
@@ -136,4 +141,22 @@ fn unpadded(mut body: Vec<u8>) -> Option<Vec<u8>>
         }
     }
     None
+}
+
+/// Takes away the checksum at the end. Gives `None` if it isn't that of the bytes before it.
+fn unsealed(mut content: Vec<u8>) -> Option<Vec<u8>>
+    ensures right { (file : _) → result ≡ Some file → content ≡ format.sealed file }
+    ensures found { (file : _) → content ≡ format.sealed file → result ≡ Some file }
+{
+    let Some((file, end)) = content.split_last_chunk::<4>() else {
+        return None
+    };
+    let wanted = u32::from_le_bytes(*end);
+    let sum = crc32(file);
+    if sum != wanted {
+        return None;
+    }
+    let size = file.len();
+    content.truncate(size);
+    Some(content)
 }

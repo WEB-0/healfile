@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses, except in [rare cases](#limits).
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it says so. The chance that it gives you a wrong file instead is [about 1 in 4 billion](#limits).
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -77,14 +77,15 @@ You don't have to read the proofs, since every build checks them. To know what t
 - It does not help when the whole disk is gone. A second copy on another disk does.
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can bring the data near to the protected form of another file, and then you get that one, with status 0. For a word of random bytes the chance is about 1 in 38 trillion. It is higher if the file is mostly zeros and its end is overwritten with zeros. To be sure, keep a hash of the original somewhere else and compare.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times that is right by chance too. Then you get the wrong file, with status 0.
+- The checksum doesn't show that someone changed the file on purpose. A hash of the original does, if you keep it somewhere else and compare.
 - The whole file has to fit into memory a few times over.
 
 ## Plan
 
 - [x] The format and its promise, proved
 - [x] `protect` and `restore` for files of every size, proved down to the bytes of the executables
-- [ ] A checksum in the format, so that `restore` notices by itself if it has the wrong file
+- [x] A checksum in the format, so that `restore` notices by itself if it has the wrong file
 - [ ] Downloads, so that nobody has to build them
 
 ## Credits and license

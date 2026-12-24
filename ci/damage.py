@@ -20,8 +20,8 @@ import heal  # noqa: E402
 
 # The test values of FORMAT.md.
 VALUES = {
-    b"hello": "229a247b861946c6f33aa84a65b09778a85ecc6227fafa2335cfa638eca2d73d",
-    bytes(range(223)): "4c33b62495418c62cebcfd9e03edce371b78f1f80fe13374a1d64d82f38d6290",
+    b"hello": "7850bd3de321fcfb371aec532d3f6c709915972036a7ff4154d0c0e6efa4f7f6",
+    bytes(range(223)): "1567c4888b519bbf0d69314f7ba3ce80fc0ff059b325c6a1005bf7901be78702",
 }
 
 
@@ -54,7 +54,7 @@ def main():
         status, stored = run(protect, file)
         assert (status, hashlib.sha256(stored).hexdigest()) == (0, value), "a test value of FORMAT.md"
 
-    files = [rng.randbytes(size) for size in (0, 1, 222, 223, 224, 445, 446, 5000, 60000)]
+    files = [rng.randbytes(size) for size in (0, 1, 218, 219, 220, 441, 442, 5000, 60000)]
     files += [bytes(700), b"\1" * 223, bytes(222) + b"\1", (ROOT / "LICENSE").read_bytes()]
     healed = refused = 0
     for file in files:
@@ -72,20 +72,44 @@ def main():
             refused += expected is None
     print(f"{len(files)} files: restored after {healed} kinds of damage, and refused {refused} inputs with too much")
 
-    # Every word is valid, and still `protect` never writes this: a 2 after the file, zeros alone, or too many words.
-    for body, n in ((b"hello\2" + bytes(217), 1), (bytes(223), 1), (b"hello\1" + bytes(440), 2)):
+    # Every word is valid, and still `protect` never writes this.
+    sealed = heal.sealed(b"hello")
+    for content, n in (
+        (sealed + b"\2", 1),  # a 2 at the end
+        (b"", 1),  # only zeros
+        (sealed + b"\1", 2),  # too many words
+        (b"jello" + sealed[5:] + b"\1", 1),  # the checksum of another file
+        (b"hello\1", 1),  # none, as before there was one
+        (b"\0\0\0\1", 1),  # too few bytes for one
+    ):
+        body = content + bytes(223 * n - len(content))
         assert run(restore, heal.with_repair(body, n)) == (2, b""), "no protected file"
     assert run(restore, b"") == (2, b""), "nothing at all"
 
-    # The README warns of this: `hello` and `jello` differ in 33 places once they are protected. So with 17 of these
-    # changed, one more than the limit, the bytes are nearer to the other file.
+    # `hello` and `jello` differ in 37 places once they are protected. With only 16 of these left, the bytes are the
+    # other file with little damage.
     hello, jello = heal.protect(b"hello"), heal.protect(b"jello")
     places = [place for place in range(255) if hello[place] != jello[place]]
-    for changed, file in ((16, b"hello"), (17, b"jello")):
+    for changed, expected in ((16, (0, b"hello")), (17, (2, b"")), (20, (2, b"")), (21, (0, b"jello"))):
         damaged = bytearray(hello)
         for place in places[:changed]:
             damaged[place] = jello[place]
-        assert run(restore, bytes(damaged)) == (0, file), "hello or jello"
+        assert run(restore, bytes(damaged)) == expected, "hello or jello"
+
+    # What the checksum is for. If a file has little but zeros, and more zeros than the limit are written over its end,
+    # then its words are often near to others. Without the checksum, about half of these files come back wrong.
+    refused = 0
+    for _ in range(100):
+        file = bytearray(20000)
+        for place in rng.sample(range(20000), 5):
+            file[place] = rng.randrange(1, 256)
+        stored = heal.protect(file)
+        n = len(stored) // 255
+        lost = rng.randrange(16 * n + 1, 17 * n + 1)
+        result = run(restore, stored[:-lost] + bytes(lost))
+        assert result in ((0, file), (2, b"")), "zeros over zeros"
+        refused += result[0] == 2
+    print(f"100 files of zeros with the end lost: {refused} refused, and none came back wrong")
 
     # A folder can't be read, and /dev/full can't be written. Then the status has to be 1.
     for program, data in ((protect, b"hello"), (restore, heal.protect(b"hello"))):

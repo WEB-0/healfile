@@ -23,10 +23,11 @@ from Rattle.healfile.crate.proofs.LoopLaws use
 from Rattle.healfile.crate.proofs.ProtectLaws use all-written, body-of, length-resized
 from Rattle.healfile.crate.proofs.RestoreLaws use
     it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, whole-words
-from Rattle.healfile.specs.Format use column, word
+from Rattle.healfile.specs.Format use column, sealed, word
 from Rattle.healfile.specs.Steps use AreMended, unpadded
 from native.List use get_or, length, length-append
 from std.List use [], ◌++◌, ◌∷◌
+from std.Option use none, some, some-injective
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- protect
@@ -48,8 +49,8 @@ protect-words-preserved known =
     let so-far = known.words.words in
     let message = known.column-word.result in
     let repair = known.remainder-repair.result in
-    let part : known.borrow-extend_from_bytes-2.new ≡ word 223 32 n body (length so-far) =
-      known.extend_from_bytes-2.ensures.value
+    let part : known.borrow-extend_from_bytes-3.new ≡ word 223 32 n body (length so-far) =
+      known.extend_from_bytes-3.ensures.value
       ∙ ap (λ it. message ++ it) known.deref-4.ensures.value
       ∙ next-word n body message repair (length so-far)
           (known.column-word.ensures.value
@@ -60,12 +61,12 @@ protect-words-preserved known =
                 (known.deref-3.ensures.value ∙ known.generator-generator.ensures.value)
             ∙ ap (parity 32) known.deref-2.ensures.value) in
     one-more (word 223 32 n body) so-far known.borrow-push-2.new
-      known.borrow-extend_from_bytes-2.new n known.push-2.ensures.value part
+      known.borrow-extend_from_bytes-3.new n known.push-2.ensures.value part
       (omega only (known.len-2.ensures.value, known.words-test.is)) known.words.invariant.1
 
 pub protect-words-smaller : protect-words-smaller-goal {𝓁}
 protect-words-smaller known =
-    less-to-do known.words.words known.borrow-push-2.new known.borrow-extend_from_bytes-2.new
+    less-to-do known.words.words known.borrow-push-2.new known.borrow-extend_from_bytes-3.new
       known.n.result known.push-2.ensures.value
       (omega only (known.len-2.ensures.value, known.words-test.is))
 
@@ -90,9 +91,12 @@ protect-returns known =
     let file = known.args.file.now in
     let made =
       body-of file known.with_capacity-body.result known.borrow-extend_from_bytes.new
-        known.borrow-push.new body known.len.result n known.len.ensures.value known.n.is
+        known.borrow-extend_from_bytes-2.new known.borrow-push.new body known.to_le_bytes-sum.result
+        known.crc32.result known.len.result n known.crc32.ensures.value
+        known.to_le_bytes-sum.ensures.value known.len.ensures.value known.n.is
         known.with_capacity-body.ensures.value known.extend_from_bytes.ensures.value
-        known.push.ensures.value known.resize_with_copies.ensures.value in
+        known.extend_from_bytes-2.ensures.value known.push.ensures.value
+        known.resize_with_copies.ensures.value in
     known.weave.ensures.value
     ∙ all-written file body n known.deref-5.result.now made.0 made.1 (
         known.deref-5.ensures.value
@@ -122,12 +126,14 @@ restore-returns-else-unpadded-clause-found known file are fits =
     let long =
       whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
         known.if-len-ne0.is known.len-2.ensures.value known.n.is in
-    sym known.in-None-unpadded.is
-    ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
-        known.weave.result known.unpadded-file.result long
-        (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
-        known.deref.ensures.value known.weave.ensures.value known.unpadded-file.ensures.value file
-        are fits
+    let impossible : none ≡ some (sealed file) =
+      sym known.in-None-unpadded.is
+      ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
+          known.weave.result known.unpadded-content.result long
+          (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
+          known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value file
+          are fits in
+    absurd cc
 
 pub restore-returns-then-len-n-clause-found : restore-returns-then-len-n-clause-found-goal {𝓁}
 restore-returns-then-len-n-clause-found known file are fits =
@@ -137,9 +143,9 @@ restore-returns-then-len-n-clause-found known file are fits =
         known.if-len-ne0.is known.len-2.ensures.value known.n.is in
     absurd (
       nothing-fits stored known.n.result known.in-Some.field-0 known.deref.result.now
-        known.weave.result known.unpadded-file.result long
+        known.weave.result known.unpadded-content.result long
         (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
-        known.deref.ensures.value known.weave.ensures.value known.unpadded-file.ensures.value
+        known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
         known.in-Some-unpadded.field-0 known.len-3.result known.in-Some-unpadded.is
         known.len-3.ensures.value known.if-len-n.is file are fits)
 
@@ -150,12 +156,12 @@ restore-returns-clause-fits known file is =
       whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
         known.if-len-ne0.is known.len-2.ensures.value known.n.is in
     it-fits stored known.n.result known.in-Some.field-0 known.deref.result.now known.weave.result
-      known.unpadded-file.result long
+      known.unpadded-content.result long
       (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
-      known.deref.ensures.value known.weave.ensures.value known.unpadded-file.ensures.value
+      known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
       known.in-Some-unpadded.field-0 known.len-3.result known.in-Some-unpadded.is
       known.len-3.ensures.value (bytes-of-items stored known.ranges.stored-items) known.if-len-n.is
-      file is
+      file (known.unsealed.ensures.right file is)
 
 pub restore-returns-clause-found : restore-returns-clause-found-goal {𝓁}
 restore-returns-clause-found known file are fits =
@@ -163,12 +169,14 @@ restore-returns-clause-found known file are fits =
     let long =
       whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
         known.if-len-ne0.is known.len-2.ensures.value known.n.is in
-    sym known.in-Some-unpadded.is
-    ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
-        known.weave.result known.unpadded-file.result long
-        (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
-        known.deref.ensures.value known.weave.ensures.value known.unpadded-file.ensures.value file
-        are fits
+    known.unsealed.ensures.found file (
+      some-injective known.in-Some-unpadded.field-0 (sealed file) (
+        sym known.in-Some-unpadded.is
+        ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
+            known.weave.result known.unpadded-content.result long
+            (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
+            known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
+            file are fits))
 
 -- ---- The inner functions
 

@@ -1,0 +1,98 @@
+-- The goals of the checksum's code. Its table is right for every byte, as trying them all shows.
+
+from RattleGenerated.Prelude use ThisTarget
+mod ChecksumGoals {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.coilmend.specs.Lemmas.Field use all, all-holds
+from Rattle.healfile.crate.contracts {𝓁} use crc-TABLE-value
+from Rattle.healfile.crate.needs use
+    crc-crc32-loop-byte-preserved-goal, crc-crc32-returns-goal,
+    unsealed-returns-clause-found-goal, unsealed-returns-clause-right-goal,
+    unsealed-returns-else-split_last_chunk-clause-found-goal,
+    unsealed-returns-then-sum-wanted-clause-found-goal
+from Rattle.healfile.crate.proofs.ChecksumLaws use
+    by-table, is-cut, is-right, is-sealed, is-that, too-short
+from Rattle.healfile.crate.proofs.LoopLaws use get-of-found
+from Rattle.healfile.specs.Format use crc32, crc_bits, crc_byte, sealed
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use get_elem?, get_or
+from native.Nat use mod-lt
+from std.Bool use Bool, true
+from std.Option use some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- crc32
+
+abbrev is_right : ℕ → Bool
+is_right byte = eqb (get_or crc-TABLE-value byte 0) (crc_bits 8 byte)
+
+all-right : all 256 is_right ≡ true
+all-right = refl
+
+next : (state byte value : ℕ)
+    → byte < 256
+    → get_elem? crc-TABLE-value (bit_xor state byte % 256) ≡ some value
+    → bit_xor value (state / 2 ^ 8) ≡ crc_byte state byte
+next state byte value small found =
+    let place = bit_xor state byte % 256 in
+    let right : get_or crc-TABLE-value place 0 ≡ crc_bits 8 place =
+      (eqb-eq-true_iff (get_or crc-TABLE-value place 0) (crc_bits 8 place)).0
+        (all-holds 256 is_right all-right place (mod-lt (bit_xor state byte) omega)) in
+    ap (λ it. bit_xor it (state / 2 ^ 8))
+      (sym (get-of-found crc-TABLE-value place 0 value found) ∙ right)
+    ∙ sym (by-table state byte small)
+
+pub crc-crc32-loop-byte-preserved : crc-crc32-loop-byte-preserved-goal {𝓁}
+crc-crc32-loop-byte-preserved known = grind (
+    next known.loop-byte.state known.in-Some.field-0.now known.element-value.value grind
+      known.element-value.is)
+
+pub crc-crc32-returns : crc-crc32-returns-goal {𝓁}
+unfolding crc32
+crc-crc32-returns known =
+    let done = (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    ap (λ state. bit_xor state 0xffffffff) (rw done at known.loop-byte.invariant)
+
+-- ---- unsealed
+
+pub unsealed-returns-else-split_last_chunk-clause-found :
+    unsealed-returns-else-split_last_chunk-clause-found-goal {𝓁}
+unsealed-returns-else-split_last_chunk-clause-found known file seals = absurd (
+    (rw known.in-None.is at known.split_last_chunk-file.ensures.value)
+      (too-short known.args.content known.deref.result.now file known.deref.ensures.value seals))
+
+pub unsealed-returns-then-sum-wanted-clause-found :
+    unsealed-returns-then-sum-wanted-clause-found-goal {𝓁}
+unsealed-returns-then-sum-wanted-clause-found known file seals =
+    let (front, back) = (rw known.in-Some.is at known.split_last_chunk-file.ensures.value).1 in
+    absurd (known.if-sum-wanted.is (
+        is-right known.args.content known.deref.result.now known.in-Some.field-0.0.now
+          known.deref.ensures.value front known.in-Some.field-0.1.now known.crc32-sum.result
+          known.from_le_bytes-wanted.result back known.crc32-sum.ensures.value
+          known.from_le_bytes-wanted.ensures.value.1 file seals known.crc32-sum.range
+          known.from_le_bytes-wanted.range))
+
+pub unsealed-returns-clause-right : unsealed-returns-clause-right-goal {𝓁}
+unsealed-returns-clause-right known file is =
+    let content = known.args.content in
+    let shown = known.deref.result.now in
+    let found = known.in-Some.field-0.0.now in
+    let (front, back) = (rw known.in-Some.is at known.split_last_chunk-file.ensures.value).1 in
+    is-sealed content shown found known.deref.ensures.value front known.in-Some.field-0.1.now
+      known.crc32-sum.result known.from_le_bytes-wanted.result back known.crc32-sum.ensures.value
+      known.from_le_bytes-wanted.ensures.value.1 known.if-sum-wanted.is
+    ∙ ap sealed (
+        sym (is-cut content shown found known.deref.ensures.value front known.len-size.result
+            known.borrow-truncate.new known.len-size.ensures.value known.truncate.ensures.keeps)
+        ∙ some-injective known.borrow-truncate.new file is)
+
+pub unsealed-returns-clause-found : unsealed-returns-clause-found-goal {𝓁}
+unsealed-returns-clause-found known file seals =
+    let content = known.args.content in
+    let shown = known.deref.result.now in
+    let found = known.in-Some.field-0.0.now in
+    let front = (rw known.in-Some.is at known.split_last_chunk-file.ensures.value).1.0 in
+    ap some (
+      is-cut content shown found known.deref.ensures.value front known.len-size.result
+        known.borrow-truncate.new known.len-size.ensures.value known.truncate.ensures.keeps
+      ∙ is-that content shown found known.deref.ensures.value front file seals)

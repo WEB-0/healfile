@@ -6,11 +6,12 @@
 
 It never writes over a file that exists.
 
-A word is 223 bytes of the file and 32 bytes for repair. There are n = size // 223 + 1 words, side by side:
-byte p of the output belongs to word p % n. After the file come a byte 1 and zeros, up to 223 * n bytes.
+A word is 223 bytes of the file and 32 bytes for repair. There are n = (size + 4) // 223 + 1 words, side by side:
+byte p of the output belongs to word p % n. After the file come its CRC-32, a byte 1 and zeros, up to 223 * n bytes.
 The bytes for repair are a Reed-Solomon code over GF(256), polynomial 0x11d, with the roots 2^0 to 2^31.
 """
 import sys
+import zlib
 
 SIZE, CHECKS = 223, 32
 EXP, LOG, x = [0] * 510, [0] * 256, 1
@@ -37,9 +38,12 @@ def with_repair(body, n, checks=CHECKS):
         state = [xor(s, first.translate(TIMES[c])) for s, c in zip(state[1:] + [bytes(n)], g)]
     return body + b"".join(state)
 
+def sealed(file): return file + zlib.crc32(file).to_bytes(4, "little")        # the checksum of zip files
+
 def protect(file, size=SIZE, checks=CHECKS):
-    n = len(file) // size + 1
-    return with_repair(file + b"\1" + bytes(size * n - len(file) - 1), n, checks)
+    content = sealed(file)
+    n = len(content) // size + 1
+    return with_repair(content + b"\1" + bytes(size * n - len(content) - 1), n, checks)
 
 def mend(word, S, checks):
     """The wrong places and what to add there, or None. S: the values of the word at the roots."""
@@ -92,9 +96,10 @@ def restore(stored, size=SIZE, checks=CHECKS):
             if fixes is None: return None
             for place, add in fixes:
                 if place < size: body[place * n + w] ^= add
-    file = bytes(body).rstrip(b"\0")
-    if not file or file[-1] != 1 or (len(file) - 1) // size + 1 != n: return None
-    return file[:-1]
+    body = bytes(body).rstrip(b"\0")
+    content = body[:-1]
+    if body[-1:] != b"\1" or len(content) // size + 1 != n or sealed(content[:-4]) != content: return None
+    return content[:-4]
 
 if __name__ == "__main__":
     if len(sys.argv) != 4 or sys.argv[1] not in ("protect", "restore"): sys.exit(__doc__)

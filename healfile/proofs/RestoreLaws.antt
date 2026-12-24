@@ -8,7 +8,8 @@ from Rattle.healfile.crate.proofs.FormatLaws use
     column-bytes, column-of-protect, get-bytes, get-table, height-fits, inside, left-bytes,
     length-padded, length-table, length-word, of-ended, padded-bytes, place-of, same-table,
     table-bytes, table-get, unpadded-padded, which-of, word-at, word-bytes, word-of
-from Rattle.healfile.specs.Format use IsRepairable, column, padded, table, word, words
+from Rattle.healfile.specs.Format use
+    IsRepairable, column, crc32, low_bytes, padded, sealed, table, word, words
 from Rattle.healfile.specs.Steps use
     AreMended, IsLost, Seen, ended, if_ended, neither, only_zeros, seen, unpadded, woven
 from native.List use get_or, length, length-append, length-replicate, replicate
@@ -56,7 +57,7 @@ not-lost file stored n are fits long lost =
       subst (λ m. IsNear 32 (column 255 m stored lost.0) (word 223 32 m (padded 223 file) lost.0))
         same (near-words file stored lost.0 are fits (omega (lost.1, same))))
 
--- ---- So the parts are its words, and it is what they hold.
+-- ---- So the parts are its words, and they hold the file and its checksum.
 
 -- The words with the bytes for repair left out are the file as it was padded.
 body-back : (n : ℕ) (body : List ℕ) (parts : List (List ℕ))
@@ -81,7 +82,7 @@ only-file : (file stored : List ℕ) (n : ℕ) (parts : List (List ℕ))
     → length stored ≡ 255 * n
     → length parts ≡ n
     → AreMended n stored parts
-    → unpadded (woven (223 * n) parts) ≡ some file
+    → unpadded (woven (223 * n) parts) ≡ some (sealed file)
 only-file file stored n parts are fits long count mended =
     let same : words 223 file ≡ n = omega (right-length file stored fits, long) in
     ap (λ m. unpadded (woven (223 * m) parts)) (sym same)
@@ -96,7 +97,7 @@ only-file file stored n parts are fits long count mended =
                   IsNear 32 (column 255 m stored which)
                     (word 223 32 (words 223 file) (padded 223 file) which))
                 same (near-words file stored which are fits small)))
-    ∙ unpadded-padded file (223 * words 223 file - length file - 1)
+    ∙ unpadded-padded (sealed file) (223 * words 223 file - length (sealed file) - 1)
 
 -- ---- And if it is as long as it should be, it fits.
 
@@ -113,7 +114,7 @@ found-fits : (file stored : List ℕ) (parts : List (List ℕ))
     → length stored ≡ 255 * words 223 file
     → length parts ≡ words 223 file
     → AreMended (words 223 file) stored parts
-    → unpadded (woven (223 * words 223 file) parts) ≡ some file
+    → unpadded (woven (223 * words 223 file) parts) ≡ some (sealed file)
     → AreBytes file × IsRepairable 223 32 file stored
 found-fits file stored parts are long count mended back =
     let n = words 223 file in
@@ -121,11 +122,12 @@ found-fits file stored parts are long count mended back =
     let at-place : ℕ → ℕ = λ at. get_or (get_or parts (at % n) []) (at / n) 0 in
     let is-table : body ≡ table (223 * n) at-place =
       ap (λ m. table (223 * n) λ at. get_or (get_or parts (at % m) []) (at / m) 0) count in
-    let end = of-ended body file (of-unpadded body file back) in
-    let zeros : end.0 ≡ 223 * n - length file - 1 = omega (length-table (223 * n) at-place,
-      ap length is-table, ap length end.1, length-append file (1 ∷ replicate end.0 0),
+    let front = sealed file in
+    let end = of-ended body front (of-unpadded body front back) in
+    let zeros : end.0 ≡ 223 * n - length front - 1 = omega (length-table (223 * n) at-place,
+      ap length is-table, ap length end.1, length-append front (1 ∷ replicate end.0 0),
       length-replicate {A = ℕ} end.0 0, height-fits 223 file omega) in
-    let is-padded : body ≡ padded 223 file = end.1 ∙ ap (λ k. file ++ 1 ∷ replicate k 0) zeros in
+    let is-padded : body ≡ padded 223 file = end.1 ∙ ap (λ k. front ++ 1 ∷ replicate k 0) zeros in
     let near : (which : ℕ)
         → which < n
         → IsNear 32 (column 255 n stored which) (get_or parts which []) =
@@ -145,10 +147,11 @@ found-fits file stored parts are long count mended back =
             ∙ ap (λ c. get_or (get_or parts c []) ((place * n + which) / n) 0)
                 (which-of n place which small)
             ∙ ap (λ p. get_or part p 0) (place-of n place which small) in
-    (left-bytes file (1 ∷ replicate (223 * n - length file - 1) 0) (
-        subst AreBytes (sym is-table ∙ is-padded) (
-          table-bytes (223 * n) at-place λ at.
-            get-bytes (get_or parts (at % n) []) (at / n) (near (at % n) (mod-lt at omega)).0)),
+    (left-bytes file (low_bytes 4 (crc32 file)) (
+        left-bytes front (1 ∷ replicate (223 * n - length front - 1) 0) (
+          subst AreBytes (sym is-table ∙ is-padded) (
+            table-bytes (223 * n) at-place λ at.
+              get-bytes (get_or parts (at % n) []) (at / n) (near (at % n) (mod-lt at omega)).0))),
       (are,
       long
         ∙ sym (
@@ -185,7 +188,7 @@ mod _ (stored : List ℕ) (n : ℕ) (parts shown : List (List ℕ)) (body : List
   it-is = is-it ∙ ap unpadded (is-body ∙ ap (woven (223 * n)) same)
 
   pub it-is-the-file :
-      (file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → it ≡ some file
+      (file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → it ≡ some (sealed file)
   it-is-the-file file are fits =
       it-is ∙ only-file file stored n parts are fits long mended.0 mended.1
 
@@ -195,22 +198,21 @@ mod _ (stored : List ℕ) (n : ℕ) (parts shown : List (List ℕ)) (body : List
     pub it-fits :
         AreBytes stored
         → size / 223 + 1 ≡ n
-        → (file : List ℕ) → some found ≡ some file
+        → (file : List ℕ) → found ≡ sealed file
         → IsRepairable 223 32 file stored
     it-fits are count file is =
-        let same-file : found ≡ file = some-injective found file is in
         let words-are : n ≡ words 223 file =
-          sym count ∙ ap (λ s. s / 223 + 1) (is-size ∙ ap length same-file) in
+          sym count ∙ ap (λ s. s / 223 + 1) (is-size ∙ ap length is) in
         (found-fits file stored parts are (long ∙ ap (λ m. 255 * m) words-are)
           (mended.0 ∙ words-are) (subst (λ m. AreMended m stored parts) words-are mended.1)
           (ap (λ m. unpadded (woven (223 * m) parts)) (sym words-are)
             ∙ sym it-is
             ∙ is-found
-            ∙ is)).1
+            ∙ ap some is)).1
 
     pub nothing-fits :
         ¬ (size / 223 + 1 ≡ n) → (file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored
     nothing-fits not-right file are fits =
-        let same-file : found ≡ file =
-          some-injective found file (sym is-found ∙ it-is-the-file file are fits) in
-        not-right (omega (is-size, ap length same-file, right-length file stored fits, long))
+        let same : found ≡ sealed file =
+          some-injective found (sealed file) (sym is-found ∙ it-is-the-file file are fits) in
+        not-right (omega (is-size, ap length same, right-length file stored fits, long))
