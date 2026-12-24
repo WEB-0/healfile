@@ -1,0 +1,59 @@
+-- What the inner functions give. A reader can skip this, since no contract of a public function needs it.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌
+from Rattle.coilmend.specs.Mend use IsNear
+from Rattle.healfile.specs.Format use column, table
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- A byte of each word in turn, `len` in all.
+abbrev pub woven : (len : ℕ) → List (List ℕ) → List ℕ
+woven len parts = table len λ at. get_or (get_or parts (at % length parts) []) (at / length parts) 0
+
+-- The words have all the bytes that this takes.
+abbrev pub AreLong : (len : ℕ) → List (List ℕ) → Type 0
+AreLong len parts =
+    (at : ℕ) → at < len → at / length parts < length (get_or parts (at % length parts) [])
+
+-- Seen from the end: only zeros so far, the file before the 1, or neither.
+pub data Seen : Type 0 where
+  only_zeros : Seen
+  ended : List ℕ → Seen
+  neither : Seen
+
+abbrev pub see : ℕ → Seen → Seen
+see byte (ended rest) = ended (byte ∷ rest)
+see byte only_zeros = cond (eqb byte 0) only_zeros (cond (eqb byte 1) (ended []) neither)
+see byte neither = neither
+
+abbrev pub seen : List ℕ → Seen
+seen [] = only_zeros
+seen (byte ∷ rest) = see byte (seen rest)
+
+abbrev pub if_ended : Seen → Option (List ℕ)
+if_ended (ended file) = some file
+if_ended only_zeros = none
+if_ended neither = none
+
+-- The file, without the zeros at the end and the 1 before them.
+abbrev pub unpadded : List ℕ → Option (List ℕ)
+unpadded body = if_ended (seen body)
+
+-- Each part is the only valid word near its column of `stored`.
+abbrev pub AreMended : (n : ℕ) (stored : List ℕ) (parts : List (List ℕ)) → Type 0
+AreMended n stored parts =
+    (which : ℕ)
+    → which < length parts
+    → IsNear 32 (column 255 n stored which) (get_or parts which [])
+      × ((near : List ℕ)
+          → IsNear 32 (column 255 n stored which) near
+          → get_or parts which [] ≡ near)
+
+-- No valid word is near one of the columns.
+abbrev pub IsLost : (n : ℕ) (stored : List ℕ) → Type 0
+IsLost n stored =
+    (which : ℕ) × (which < n) × ((near : List ℕ) → ¬ IsNear 32 (column 255 n stored which) near)

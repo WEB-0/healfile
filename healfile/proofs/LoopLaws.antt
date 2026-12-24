@@ -1,0 +1,250 @@
+-- What one turn of each loop does. The invariants in `Invariants` rest on it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use parity
+from Rattle.coilmend.specs.Mend use IsNear
+from Rattle.healfile.crate.proofs.FormatLaws use get-table, inside, length-table, length-word
+from Rattle.healfile.specs.Format use column, table, word
+from Rattle.healfile.specs.Steps use
+    AreLong, AreMended, IsLost, ended, if_ended, neither, see, seen, unpadded
+from native.List use
+    get_elem?, get_or, get_or-append, get_or-append_right, length, length-append, take, take-length,
+    take-suc
+from native.Nat use div-lt_iff_lt-mul, eq-or-lt_of_le, mod-lt, suc-mul
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Elements
+
+pub get-of-found :
+    {A : Type 0} (list : List A) (i : ℕ) (d a : A) → get_elem? list i ≡ some a → get_or list i d ≡ a
+get-of-found [] i d a found = absurd cc
+get-of-found (b ∷ list) zero d a found = some-injective b a found
+get-of-found (b ∷ list) (suc i) d a found = get-of-found list i d a found
+
+pub bytes-of-items :
+    (list : List ℕ) → ((i a : ℕ) → get_elem? list i ≡ some a → a < 256) → AreBytes list
+bytes-of-items [] each = record {}
+bytes-of-items (byte ∷ rest) each = (each 0 byte refl, bytes-of-items rest λ i. each (suc i))
+
+-- ---- A list that grows at its end
+
+table-snoc : {A : Type 0} (n : ℕ) (f : ℕ → A) → table (suc n) f ≡ table n f ++ [ f n ]
+table-snoc zero f = refl
+table-snoc (suc n) f = ap (λ rest. f 0 ∷ rest) (table-snoc n λ i. f (suc i))
+
+pub grown : {A : Type 0} (f : ℕ → A) (list : List A) (a : A)
+    → list ≡ table (length list) f
+    → a ≡ f (length list)
+    → list ++ [ a ] ≡ table (length (list ++ [ a ])) f
+grown f list a is next =
+    let long : suc (length list) ≡ length (list ++ [ a ]) = omega (length-append list [ a ]) in
+    ap (λ l. l ++ [ a ]) is
+    ∙ ap (λ x. table (length list) f ++ [ x ]) next
+    ∙ sym (table-snoc (length list) f)
+    ∙ ap (λ n. table n f) long
+
+pub grown-all : {A : Type 0} (f : ℕ → A) (list : List A) (n : ℕ)
+    → list ≡ table (length list) f
+    → length list ≤ n
+    → n ≤ length list
+    → list ≡ table n f
+grown-all f list n is low high =
+    let long : length list ≡ n = omega (low, high) in is ∙ ap (λ m. table m f) long
+
+-- ---- Taking a byte of each word in turn
+
+pub some-words :
+    (len at : ℕ) (parts : List (List ℕ)) → AreLong len parts → at < len → 0 < length parts
+some-words len at [] are low = absurd (nothing (are 0 omega))
+  where
+    nothing : 0 / 0 < length {A = ℕ} [] → ⊥
+    nothing small = omega small
+some-words len at (part ∷ parts) are low = omega
+
+pub next-byte : (len : ℕ) (parts : List (List ℕ)) (so-far part : List ℕ) (at byte : ℕ)
+    → at ≡ length so-far
+    → get_elem? parts (at % length parts) ≡ some part
+    → get_elem? part (at / length parts) ≡ some byte
+    → byte ≡ get_or
+        (get_or parts (length so-far % length parts) [])
+        (length so-far / length parts)
+        0
+next-byte len parts so-far part at byte is found-part found =
+    sym (get-of-found part (at / length parts) 0 byte found)
+    ∙ ap (λ it. get_or it (at / length parts) 0)
+        (sym (get-of-found parts (at % length parts) [] part found-part))
+    ∙ ap (λ n. get_or (get_or parts (n % length parts) []) (n / length parts) 0) is
+
+-- The place of the next byte that `column` takes, and why there is one.
+pub next-place : (height n which count long at : ℕ)
+    → which < n
+    → height * n ≤ long
+    → at ≡ count * n + which
+    → count < height
+    → at < long
+next-place height n which count long at small fits is low =
+    omega (inside height n count which low small, fits, is)
+
+pub further : (n which count at : ℕ) → at ≡ count * n + which → at + n ≡ suc count * n + which
+further n which count at is = omega (is, suc-mul count n)
+
+-- ---- The words of `protect`
+
+pub next-word : (n : ℕ) (body message repair : List ℕ) (which : ℕ)
+    → message ≡ column 223 n body which
+    → repair ≡ parity 32 message
+    → message ++ repair ≡ word 223 32 n body which
+next-word n body message repair which is added =
+    ap (λ it. message ++ it) added ∙ ap (λ it. it ++ parity 32 it) is
+
+pub words-are-long : (n : ℕ) (body : List ℕ) (parts : List (List ℕ))
+    → parts ≡ table n (word 223 32 n body)
+    → AreLong (255 * n) parts
+words-are-long n body parts are at low =
+    let part = word 223 32 n body in
+    let count : length parts ≡ n = ap length are ∙ length-table n part in
+    subst (λ m. at / m < length (get_or parts (at % m) [])) (sym count)
+      (subst (λ long. at / n < long)
+        (sym (
+          ap length (
+            ap (λ all. get_or all (at % n) []) are ∙ get-table n part (at % n) [] (mod-lt at omega))
+          ∙ length-word 223 32 n body (at % n)))
+        ((div-lt_iff_lt-mul {k = n} {x = at} {y = 255} omega).1 low))
+
+-- ---- The words of `restore`
+
+pub next-mended :
+    (n : ℕ) (stored : List ℕ) (parts : List (List ℕ)) (torn part : List ℕ) (it : Option (List ℕ))
+    → torn ≡ column 255 n stored (length parts)
+    → it ≡ some part
+    → ((near : List ℕ) → it ≡ some near → IsNear 32 torn near)
+    → ((near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → it ≡ some near)
+    → AreMended n stored parts
+    → AreMended n stored (parts ++ [ part ])
+next-mended n stored parts torn part it is given near only before which low =
+    go (eq-or-lt_of_le {n = which} {m = length parts} (omega (low, length-append parts [ part ])))
+  where
+    IsRight : ℕ → List ℕ → Type 0
+    IsRight which it =
+        IsNear 32 (column 255 n stored which) it
+        × ((near : List ℕ) → IsNear 32 (column 255 n stored which) near → it ≡ near)
+
+    here : IsRight (length parts) part
+    here = (subst (λ word. IsNear 32 word part) is (near part given),
+        λ other is-near. some-injective part other (
+          sym given
+          ∙ only other
+              (omega (ap length is,
+                length-table 255 λ place. get_or stored (place * n + length parts) 0))
+              (subst (λ word. IsNear 32 word other) (sym is) is-near)))
+
+    last : get_or (parts ++ [ part ]) (length parts) [] ≡ part
+    last =
+        get_or-append_right parts [ part ] [] (length parts) omega
+        ∙ ap (λ k. get_or [ part ] k []) nothing
+      where
+        nothing : length parts - length parts ≡ 0
+        nothing = omega
+
+    go :
+        (which ≡ length parts) ⊎ (which < length parts)
+        → IsRight which (get_or (parts ++ [ part ]) which [])
+    go (inl same) =
+        subst (λ w. IsRight w (get_or (parts ++ [ part ]) w [])) (sym same)
+          (subst (IsRight (length parts)) (sym last) here)
+    go (inr less) =
+        subst (IsRight which) (sym (get_or-append parts [ part ] [] which less)) (before which less)
+
+pub lost-here : (n : ℕ) (stored torn : List ℕ) (which : ℕ) (it : Option (List ℕ))
+    → which < n
+    → torn ≡ column 255 n stored which
+    → it ≡ none
+    → ((near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → it ≡ some near)
+    → IsLost n stored
+lost-here n stored torn which it low is nothing only = (which, low,
+    λ near is-near. none-some near (
+      sym nothing
+      ∙ only near
+          (omega (ap length is, length-table 255 λ place. get_or stored (place * n + which) 0))
+          (subst (λ word. IsNear 32 word near) (sym is) is-near)))
+  where
+    none-some : (near : List ℕ) → none ≡ some near → ⊥
+    none-some near is = absurd cc
+
+-- The words that `mended` gives are long enough to take the file from them.
+pub mended-are-long : (n : ℕ) (stored : List ℕ) (parts : List (List ℕ))
+    → length parts ≡ n
+    → AreMended n stored parts
+    → AreLong (223 * n) parts
+mended-are-long n stored parts count are at low =
+    let some-words : 0 < length parts = omega (low, count) in
+    let long : length (get_or parts (at % length parts) []) ≡ 255 =
+      (are (at % length parts) (mod-lt at some-words)).0.1
+      ∙ length-table 255 λ place. get_or stored (place * n + at % length parts) 0 in
+    let place : at / length parts < 223 =
+      (div-lt_iff_lt-mul {k = length parts} {x = at} {y = 223} some-words).1 (omega (low, count)) in
+    omega (long, place)
+
+-- ---- The padded file, from its end
+
+seen-zero : (list : List ℕ) → seen (list ++ [ 0 ]) ≡ seen list
+seen-zero [] = refl
+seen-zero (byte ∷ list) = ap (see byte) (seen-zero list)
+
+seen-one : (list : List ℕ) → seen (list ++ [ 1 ]) ≡ ended list
+seen-one [] = refl
+seen-one (byte ∷ list) = ap (see byte) (seen-one list)
+
+seen-other : (list : List ℕ) (last : ℕ) → last ≢ 0 → last ≢ 1 → seen (list ++ [ last ]) ≡ neither
+seen-other [] last not-zero not-one = grind
+seen-other (byte ∷ list) last not-zero not-one =
+    ap (see byte) (seen-other list last not-zero not-one)
+
+without-last : (list : List ℕ) (last : ℕ)
+    → get_elem? list (length list - 1) ≡ some last
+    → list ≡ take (length list - 1) list ++ [ last ]
+without-last [] last found = absurd cc
+without-last (byte ∷ rest) last found =
+    let list = byte ∷ rest in
+    let front = length list - 1 in
+    let whole : length list ≡ suc front = omega in
+    sym (take-length list)
+    ∙ ap (λ n. take n list) whole
+    ∙ take-suc list front 0 omega
+    ∙ ap (λ it. take front list ++ [ it ]) (get-of-found list front 0 last found)
+
+mod _ (before after : List ℕ) (last : ℕ) (it : Option ℕ) (whole : Option (List ℕ))
+    (is-last : it ≡ get_elem? before (length before - 1))
+    (rest : after ≡ take (length before - 1) before) (so-far : unpadded before ≡ whole) where
+  parted : it ≡ some last → before ≡ after ++ [ last ]
+  parted is =
+      without-last before last (sym is-last ∙ is) ∙ ap (λ front. front ++ [ last ]) (sym rest)
+
+  pub drop-zero : it ≡ some last → last ≡ 0 → unpadded after ≡ whole
+  drop-zero is zero-last =
+      ap if_ended (sym (seen-zero after))
+      ∙ ap unpadded (sym (parted is ∙ ap (λ byte. after ++ [ byte ]) zero-last))
+      ∙ so-far
+
+  pub drop-one : it ≡ some last → last ≡ 1 → some after ≡ whole
+  drop-one is one-last =
+      ap if_ended (sym (seen-one after))
+      ∙ ap unpadded (sym (parted is ∙ ap (λ byte. after ++ [ byte ]) one-last))
+      ∙ so-far
+
+  pub drop-other : it ≡ some last → last ≢ 1 → last ≢ 0 → none ≡ whole
+  drop-other is not-one not-zero =
+      ap if_ended (sym (seen-other after last not-zero not-one))
+      ∙ ap unpadded (sym (parted is))
+      ∙ so-far
+
+pub drop-nothing : (before : List ℕ) (whole : Option (List ℕ))
+    → length before ≡ 0
+    → unpadded before ≡ whole
+    → none ≡ whole
+drop-nothing [] whole empty so-far = so-far
+drop-nothing (byte ∷ rest) whole empty so-far = absurd omega

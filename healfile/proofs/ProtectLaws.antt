@@ -1,0 +1,38 @@
+-- What `protect` writes is the format.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌
+from Rattle.healfile.crate.proofs.FormatLaws use get-table, height-fits, length-table, same-table
+from Rattle.healfile.specs.Format use padded, protect, table, word, words
+from Rattle.healfile.specs.Steps use woven
+from native.List use get_or, length, length-append, replicate, take, take_of_length-le
+from native.Nat use mod-lt
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub woven-words : (file : List ℕ) (parts : List (List ℕ))
+    → parts ≡ table (words 223 file) (word 223 32 (words 223 file) (padded 223 file))
+    → woven (255 * words 223 file) parts ≡ protect 223 32 file
+woven-words file parts are =
+    let n = words 223 file in
+    let part = word 223 32 n (padded 223 file) in
+    let count : length parts ≡ n = ap length are ∙ length-table n part in
+    ap (λ m. table (255 * n) λ at. get_or (get_or parts (at % m) []) (at / m) 0) count
+    ∙ same-table (255 * n) (λ at. get_or (get_or parts (at % n) []) (at / n) 0)
+        (λ at. get_or (part (at % n)) (at / n) 0)
+        λ at low.
+          ap (λ it. get_or it (at / n) 0)
+            (ap (λ all. get_or all (at % n) []) are
+              ∙ get-table n part (at % n) [] (mod-lt at omega))
+
+-- The file, a 1, and as many zeros as `resize` adds.
+pub resized : (file : List ℕ) (n : ℕ)
+    → n ≡ words 223 file
+    → take (223 * n) (file ++ [ 1 ]) ++ replicate (223 * n - length (file ++ [ 1 ])) 0
+      ≡ padded 223 file
+resized file n is =
+    let long = length-append file [ 1 ] in
+    let fits = height-fits 223 file omega in
+    ap (λ front. front ++ replicate (223 * n - length (file ++ [ 1 ])) 0)
+      (take_of_length-le (file ++ [ 1 ]) (omega (is, long, fits)))
+    ∙ append_assoc file [ 1 ] (replicate (223 * n - length (file ++ [ 1 ])) 0)
+    ∙ ap (λ k. file ++ 1 ∷ replicate k 0) (omega (is, long))

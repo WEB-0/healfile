@@ -1,0 +1,71 @@
+-- The format of a protected file, and what it promises. FORMAT.md says the same in words.
+-- A word is `size` bytes of the file and `checks` bytes for repair. The words lie side by side, one byte of each in turn.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use parity
+from Rattle.coilmend.specs.Mend use differences
+from native.List use get_or, length, replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- f 0, f 1, and so on.
+abbrev pub table : {A : Type 0} (n : ℕ) → (ℕ → A) → List A
+table zero f = []
+table (suc n) f = f 0 ∷ table n λ i. f (suc i)
+
+-- ---- What is written
+
+abbrev pub words : (size : ℕ) → List ℕ → ℕ
+words size file = length file / size + 1
+
+-- The file, a 1, and zeros, so that it fills the words.
+abbrev pub padded : (size : ℕ) → List ℕ → List ℕ
+padded size file = file ++ 1 ∷ replicate (size * words size file - length file - 1) 0
+
+-- Byte `place * n + which` of a file belongs to word `which` of n.
+abbrev pub column : (height n : ℕ) → List ℕ → (which : ℕ) → List ℕ
+column height n bytes which = table height λ place. get_or bytes (place * n + which) 0
+
+abbrev pub word : (size checks n : ℕ) → List ℕ → (which : ℕ) → List ℕ
+word size checks n body which = column size n body which ++ parity checks (column size n body which)
+
+abbrev pub protect : (size checks : ℕ) → List ℕ → List ℕ
+protect size checks file = table ((size + checks) * words size file) λ at.
+    get_or (word size checks (words size file) (padded size file) (at % words size file))
+      (at / words size file) 0
+
+-- ---- What is promised
+
+-- `stored` is as long as what was written, and each word has at most half as many wrong bytes as bytes for repair.
+abbrev pub IsRepairable : (size checks : ℕ) (file stored : List ℕ) → Type 0
+IsRepairable size checks file stored =
+    AreBytes stored
+    × (length stored ≡ length (protect size checks file))
+    × ((which : ℕ)
+        → which < words size file
+        → differences (column (size + checks) (words size file) stored which)
+              (column (size + checks) (words size file) (protect size checks file) which)
+            * 2
+          ≤ checks)
+
+-- One run of bytes from `from` on is overwritten by anything. The rest is as it was written.
+abbrev pub IsOneRun : (size checks : ℕ) (file stored : List ℕ) (from_place : ℕ) → Type 0
+IsOneRun size checks file stored from_place =
+    AreBytes stored
+    × (length stored ≡ length (protect size checks file))
+    × ((at : ℕ)
+        → (at < from_place) ⊎ (from_place + checks / 2 * words size file ≤ at)
+        → get_or stored at 0 ≡ get_or (protect size checks file) at 0)
+
+-- The exit status and the output of `restore`, if no read or write fails. Either the output is the one file that fits,
+-- or there is no such file, and then the output is empty.
+abbrev pub Restores : (status : ℕ) (stored output : List ℕ) → Type 0
+Restores status stored output =
+    ((status ≡ 0)
+      × IsRepairable 223 32 output stored
+      × ((file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → output ≡ file))
+    ⊎ ((status ≡ 2)
+        × (output ≡ [])
+        × ((file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored))

@@ -4,3 +4,11 @@ module(name = "healfile")
 
 # No registry has Rattle. user.bazelrc says where it is.
 bazel_dep(name = "rattle")
+
+# Reed-Solomon codes with their proofs. Bazel fetches this commit and checks them again.
+bazel_dep(name = "coilmend")
+git_override(
+    module_name = "coilmend",
+    commit = "359ba97071dc0195124dbdb5684c42af012b323c",
+    remote = "https://github.com/iluebbe/coilmend.git",
+)

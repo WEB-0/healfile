@@ -1,0 +1,20 @@
+//! Writes the file from standard input to standard output, and after it the bytes that repair it.
+//! It exits with 0, or with 1 if a read or a write fails. It may abort when memory runs out.
+
+#![never_panics]
+
+ghost { from Rattle.cli.specs.Filter use Exits, OnCourse };
+ghost { use Rattle.healfile.specs.Format as format };
+ghost { from Rattle.std.specs.System.Io use Own, all_calls };
+
+fn main() -> u8
+    always io { Own (OnCourse λ file output. output ≡ format.protect 223 32 file) io.log }
+    ensures io {
+        Exits (λ file output. (result ≡ 0) × (output ≡ format.protect 223 32 file)) (all_calls io.log) result
+    }
+{
+    let Some(file) = cli::read_input() else {
+        return cli::CALL_FAILED
+    };
+    cli::write_output(&healfile::protect(&file))
+}

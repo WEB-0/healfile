@@ -1,0 +1,49 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.healfile.specs.Format use table, word
+from Rattle.healfile.specs.Steps use AreMended
+use Rattle.healfile.specs.Steps as steps
+use Rattle.healfile.crate.given {𝓁} as given
+from native.List use get_or, length
+from std.List use []
+from std.Path use ◌≡◌
+
+abbrev pub protect : given.protect-given
+protect = record {
+  words = λ now.
+      (length now.words ≤ now.n)
+      × (now.words ≡ table (length now.words) (word 223 32 now.n now.body));
+  words-measure = λ now. now.n - length now.words;
+}
+
+abbrev pub column : given.column-given
+column = record {
+  places = λ now.
+      (length now.column ≤ now.height)
+      × (now.at ≡ length now.column * now.n + now.which)
+      × (now.column ≡ table (length now.column) (λ place. get_or now.bytes.now (place * now.n + now.which) 0));
+  places-measure = λ now. now.height - length now.column;
+}
+
+abbrev pub weave : given.weave-given
+weave = record {
+  bytes = λ now.
+      let words = now.words.now in
+      (length now.woven ≤ now.len)
+      × (now.woven
+          ≡ table (length now.woven) (λ at. get_or (get_or words (at % length words) []) (at / length words) 0));
+  bytes-measure = λ now. now.len - length now.woven;
+}
+
+abbrev pub mended : given.mended-given
+mended = record {
+  words = λ now. (length now.words ≤ now.n) × AreMended now.n now.stored.now now.words;
+  words-measure = λ now. now.n - length now.words;
+}
+
+abbrev pub unpadded : given.unpadded-given
+unpadded = record {
+  zeros = λ now. steps.unpadded now.body ≡ steps.unpadded now.args.body;
+  zeros-measure = λ now. length now.body;
+}

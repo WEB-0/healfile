@@ -1,0 +1,127 @@
+//! Adds bytes to a file, so that it comes back after it was damaged.
+//!
+//! `protect` writes the format of `FORMAT.md`, and `specs/Format.antt` says exactly what that is.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use coilmend::{code, mend};
+
+ghost { from Rattle.coilmend.specs.Bytes use AreBytes };
+ghost { use Rattle.healfile.specs.Format as format };
+ghost { use Rattle.healfile.specs.Steps as steps };
+ghost { from native.List use length };
+
+/// How many bytes of the file a word has, how many it has for repair, and both together.
+const SIZE: usize = 223;
+const CHECKS: u8 = 32;
+const WORD: usize = 255;
+
+/// The file, and after it the bytes that repair it.
+pub fn protect(file: &[u8]) -> Vec<u8>
+    ensures { result ≡ format.protect 223 32 file.now }
+{
+    let n = file.len() / SIZE + 1;
+    let mut body = Vec::with_capacity(SIZE * n);
+    body.extend_from_bytes(file);
+    body.push(1);
+    body.resize_with_copies(SIZE * n, 0);
+
+    let generator = code::generator(CHECKS);
+    let mut words = Vec::with_capacity(n);
+    'words: while words.len() < n {
+        let mut word = column(&body, SIZE, n, words.len());
+        let repair = code::remainder(&word, &generator);
+        word.extend_from_bytes(&repair);
+        words.push(word);
+    }
+    weave(&words, WORD * n)
+}
+
+/// The file that was protected, if at most 16 bytes of each word are wrong. Then no other file would do.
+///
+/// Gives `None` if there is no such file.
+pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
+    ensures fits { (file : _) → result ≡ Some file → format.IsRepairable 223 32 file stored.now }
+    ensures found {
+        (file : _) → AreBytes file → format.IsRepairable 223 32 file stored.now → result ≡ Some file
+    }
+{
+    if stored.len() % WORD != 0 {
+        return None;
+    }
+    let n = stored.len() / WORD;
+    let Some(words) = mended(stored, n) else {
+        return None
+    };
+    let Some(file) = unpadded(weave(&words, SIZE * n)) else {
+        return None
+    };
+    if file.len() / SIZE + 1 != n {
+        return None;
+    }
+    Some(file)
+}
+
+/// The byte at `which` and each n-th after it, `height` in all.
+fn column(bytes: &[u8], height: usize, n: usize, which: usize) -> Vec<u8>
+    requires inside { which < n }
+    requires enough { height * n ≤ length bytes.now }
+    ensures { result ≡ format.column height n bytes.now which }
+{
+    let mut column = Vec::with_capacity(height);
+    let mut at = which;
+    'places: while column.len() < height {
+        column.push(bytes[at]);
+        at += n;
+    }
+    column
+}
+
+/// Takes a byte of each word in turn, `len` in all.
+fn weave(words: &[Vec<u8>], len: usize) -> Vec<u8>
+    requires { steps.AreLong len words.now }
+    ensures { result ≡ steps.woven len words.now }
+{
+    let mut woven = Vec::with_capacity(len);
+    'bytes: while woven.len() < len {
+        let at = woven.len();
+        let word = &words[at % words.len()];
+        woven.push(word[at / words.len()]);
+    }
+    woven
+}
+
+/// The valid word near each column. Gives `None` if a column has none.
+fn mended(stored: &[u8], n: usize) -> Option<Vec<Vec<u8>>>
+    requires { length stored.now ≡ 255 * n }
+    ensures all {
+        (words : _) → result ≡ Some words → (length words ≡ n) × steps.AreMended n stored.now words
+    }
+    ensures lost { result ≡ None → steps.IsLost n stored.now }
+{
+    let mut words = Vec::with_capacity(n);
+    'words: while words.len() < n {
+        let torn = column(stored, WORD, n, words.len());
+        let Some(word) = mend::mend(&torn, CHECKS) else {
+            return None
+        };
+        words.push(word);
+    }
+    Some(words)
+}
+
+/// Takes away the zeros at the end and the 1 before them. Gives `None` if there is no such 1.
+fn unpadded(mut body: Vec<u8>) -> Option<Vec<u8>>
+    ensures { result ≡ steps.unpadded body }
+{
+    'zeros: while let Some(last) = body.pop() {
+        if last == 1 {
+            return Some(body);
+        }
+        if last != 0 {
+            return None;
+        }
+    }
+    None
+}

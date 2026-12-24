@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "protect",
+    tags = ["manual"],
+    deps = [
+        "//healfile",
+        "@rattle//examples/zlib/cli",
+        "@rattle//library/std",
+    ],
+)

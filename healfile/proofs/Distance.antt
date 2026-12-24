@@ -1,0 +1,340 @@
+-- From coilmend/proofs/DistanceLaws.antt in https://github.com/iluebbe/coilmend at commit 359ba97
+-- Copyright 2026 the coilmend authors, Apache-2.0. Unchanged but for this note.
+
+-- Two codewords of up to 255 bytes that differ in no more places than they have bytes of parity are the same.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use IsCodeword, add, parity, value, value_from
+from Rattle.coilmend.specs.Field use double, power, times
+from Rattle.coilmend.specs.Lemmas.Code use
+    add-bytes, append-bytes, length-add, length-parity, parity-bytes, parity-valid, value-add,
+    value-small
+from Rattle.coilmend.specs.Lemmas.Field use
+    double-small, power-injective, power-small, sum-small, swap, times-add-left, times-add-right,
+    times-double, times-one, times-small, times-zero, times_assoc, times_comm, zero-of-times,
+    zero-times
+from Rattle.coilmend.specs.Mend use differences
+from native.Bits use bit_xor-zero, bit_xor_assoc, bit_xor_cancel_left, bit_xor_self, zero-bit_xor
+from native.Bool use eqb
+from native.List use drop, drop_left, length, length-append
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The value as a sum: each byte times the power of `x` that its place stands for.
+
+abbrev pub raise : (x n : ℕ) → ℕ
+raise _ zero = 1
+raise x (suc n) = times (raise x n) x
+
+pub raise-small : (x n : ℕ) → x < 256 → raise x n < 256
+raise-small x zero _ = omega
+raise-small x (suc n) small = times-small (raise x n) x (raise-small x n small) small
+
+value-start :
+    (byte : ℕ) (rest : List ℕ) (x : ℕ) → x < 256 → value (byte ∷ rest) x ≡ value_from byte rest x
+value-start byte rest x small =
+    ap (λ above. value_from (bit_xor above byte) rest x) (zero-times x small)
+    ∙ ap (λ above. value_from above rest x) (zero-bit_xor byte)
+
+value-above : (s : ℕ) (word : List ℕ) (x : ℕ)
+    → s < 256
+    → x < 256
+    → AreBytes word
+    → value_from s word x ≡ bit_xor (times s (raise x (length word))) (value word x)
+value-above s [] x small _ _ = sym (bit_xor-zero (times s 1) ∙ times-one s small)
+value-above s (byte ∷ rest) x small small-x are =
+    let power-of = raise x (length rest) in
+    let small-power = raise-small x (length rest) small-x in
+    let product = times-small s x small small-x in
+    let left =
+      value-above (bit_xor (times s x) byte) rest x (sum-small (times s x) byte product are.0)
+        small-x are.1 in
+    let right = value-start byte rest x small-x ∙ value-above byte rest x are.0 small-x are.1 in
+    let split = times-add-left (times s x) byte power-of product are.0 in
+    let moved : times (times s x) power-of ≡ times s (times power-of x) =
+      times_assoc s x power-of small small-x
+      ∙ ap (times s) (times_comm x power-of small-x small-power) in
+    left
+    ∙ ap (λ sum. bit_xor sum (value rest x))
+        (split ∙ ap (λ a. bit_xor a (times byte power-of)) moved)
+    ∙ bit_xor_assoc (times s (times power-of x)) (times byte power-of) (value rest x)
+    ∙ ap (bit_xor (times s (times power-of x))) (sym right)
+
+pub value-first : (byte : ℕ) (rest : List ℕ) (x : ℕ)
+    → x < 256
+    → byte < 256
+    → AreBytes rest
+    → value (byte ∷ rest) x ≡ bit_xor (times byte (raise x (length rest))) (value rest x)
+value-first byte rest x small-x small are =
+    value-start byte rest x small-x ∙ value-above byte rest x small small-x are
+
+-- Doubling `x` multiplies each byte by the power of 2 for its place.
+pub raise-double : (x n : ℕ) → x < 256 → raise (double x) n ≡ times (power n) (raise x n)
+raise-double x zero small = refl
+raise-double x (suc n) small =
+    let p = power n in
+    let r = raise x n in
+    let small-p = power-small n in
+    let small-r = raise-small x n small in
+    ap (λ a. times a (double x)) (raise-double x n small)
+    ∙ times-double (times p r) x (times-small p r small-p small-r) small
+    ∙ ap double (
+        times_assoc p r x small-p small-r
+        ∙ times_comm p (times r x) small-p (times-small r x small-r small))
+    ∙ sym (times-double (times r x) p (times-small r x small-r small) small-p)
+    ∙ times_comm (times r x) (double p) (times-small r x small-r small) (double-small p small-p)
+
+-- Takes away a multiple of the word from the word at twice `x`, so that the place with that power becomes 0.
+abbrev pub thin : (by : ℕ) → List ℕ → List ℕ
+thin _ [] = []
+thin by (byte ∷ rest) = times (bit_xor (power (length rest)) by) byte ∷ thin by rest
+
+length-thin : (by : ℕ) (word : List ℕ) → length (thin by word) ≡ length word
+length-thin by [] = refl
+length-thin by (byte ∷ rest) = omega (length-thin by rest)
+
+pub thin-bytes : (by : ℕ) (word : List ℕ) → by < 256 → AreBytes word → AreBytes (thin by word)
+thin-bytes by [] _ _ = record {}
+thin-bytes by (byte ∷ rest) small are =
+    (times-small (bit_xor (power (length rest)) by) byte
+        (sum-small (power (length rest)) by (power-small (length rest)) small) are.0,
+      thin-bytes by rest small are.1)
+
+value-thin : (by : ℕ) (word : List ℕ) (x : ℕ)
+    → by < 256
+    → x < 256
+    → AreBytes word
+    → value (thin by word) x ≡ bit_xor (value word (double x)) (times by (value word x))
+value-thin by [] x small small-x are = refl
+value-thin by (byte ∷ rest) x small small-x are =
+    let p = power (length rest) in
+    let r = raise x (length rest) in
+    let small-p = power-small (length rest) in
+    let small-r = raise-small x (length rest) small-x in
+    let part = times byte r in
+    let small-part = times-small byte r are.0 small-r in
+    let small-double = double-small x small-x in
+    let first = times (bit_xor p by) byte in
+    let small-first = times-small (bit_xor p by) byte (sum-small p by small-p small) are.0 in
+    let here : value (first ∷ thin by rest) x ≡ bit_xor (times first r) (value (thin by rest) x) =
+      value-first first (thin by rest) x small-x small-first (thin-bytes by rest small are.1)
+      ∙ ap (λ n. bit_xor (times first (raise x n)) (value (thin by rest) x))
+          (length-thin by rest) in
+    let split : times first r ≡ bit_xor (times p part) (times by part) =
+      times_assoc (bit_xor p by) byte r (sum-small p by small-p small) are.0
+      ∙ times-add-left p by part small-p small in
+    let turned : times p part ≡ times byte (raise (double x) (length rest)) =
+      sym (times_assoc p byte r small-p are.0)
+      ∙ ap (λ a. times a r) (times_comm p byte small-p are.0)
+      ∙ times_assoc byte p r are.0 small-p
+      ∙ ap (times byte) (sym (raise-double x (length rest) small-x)) in
+    let twice = value-first byte rest (double x) small-double are.0 are.1 in
+    let once : times by (value (byte ∷ rest) x)
+        ≡ bit_xor (times by part) (times by (value rest x)) =
+      ap (times by) (value-first byte rest x small-x are.0 are.1)
+      ∙ times-add-right by part (value rest x) small small-part
+          (value-small 0 rest x omega small-x are.1) in
+    here
+    ∙ ap (λ a. bit_xor a (value (thin by rest) x))
+        (split ∙ ap (λ a. bit_xor a (times by part)) turned)
+    ∙ ap (bit_xor (bit_xor (times byte (raise (double x) (length rest))) (times by part)))
+        (value-thin by rest x small small-x are.1)
+    ∙ swap (times byte (raise (double x) (length rest))) (times by part) (value rest (double x))
+        (times by (value rest x))
+    ∙ ap (λ a. bit_xor a (bit_xor (times by part) (times by (value rest x)))) (sym twice)
+    ∙ ap (bit_xor (value (byte ∷ rest) (double x))) (sym once)
+
+pub thin-valid : (count by : ℕ) (word : List ℕ)
+    → by < 256
+    → AreBytes word
+    → IsCodeword (suc count) word
+    → IsCodeword count (thin by word)
+thin-valid count by word small are valid i inside =
+    value-thin by word (power i) small (power-small i) are
+    ∙ ap (λ a. bit_xor a (times by (value word (power i)))) (valid (suc i) omega)
+    ∙ ap (λ a. bit_xor 0 (times by a)) (valid i omega)
+    ∙ ap (bit_xor 0) (times-zero by)
+
+-- How many bytes are not 0.
+abbrev pub weight : List ℕ → ℕ
+weight [] = 0
+weight (zero ∷ rest) = weight rest
+weight (suc _ ∷ rest) = suc (weight rest)
+
+pub weight-first : (byte : ℕ) (rest : List ℕ) → weight (byte ∷ rest) ≤ suc (weight rest)
+weight-first zero rest = omega
+weight-first (suc byte) rest = omega
+
+weight-thin : (by : ℕ) (word : List ℕ) → weight (thin by word) ≤ weight word
+weight-thin by [] = omega
+weight-thin by (zero ∷ rest) = weight-thin by rest
+weight-thin by (suc byte ∷ rest) =
+    omega (weight-first (times (bit_xor (power (length rest)) by) (suc byte)) (thin by rest),
+      weight-thin by rest)
+
+abbrev pub AreZero : List ℕ → Type 0
+AreZero [] = Unit {0}
+AreZero (byte ∷ rest) = (byte ≡ 0) × AreZero rest
+
+pub same-of-zero-sum : (a b : ℕ) → bit_xor a b ≡ 0 → a ≡ b
+same-of-zero-sum a b none =
+    sym (bit_xor-zero a) ∙ ap (bit_xor a) (sym none) ∙ bit_xor_cancel_left a b
+
+-- If nothing is left of the places below `n`, there was nothing.
+zero-of-thin : (n : ℕ) (word : List ℕ)
+    → n < 255
+    → length word ≤ n
+    → AreBytes word
+    → AreZero (thin (power n) word)
+    → AreZero word
+zero-of-thin n [] _ _ _ _ = record {}
+zero-of-thin n (zero ∷ rest) small short are none =
+    (refl, zero-of-thin n rest small omega are.1 none.1)
+zero-of-thin n (suc byte ∷ rest) small short are none =
+    let p = power (length rest) in
+    let gone =
+      zero-of-times (bit_xor p (power n)) byte
+        (sum-small p (power n) (power-small (length rest)) (power-small n)) (omega only are.0)
+        none.0 are.0 in
+    let same =
+      power-injective (length rest) n (omega only (small, short)) small
+        (same-of-zero-sum p (power n) gone) in
+    absurd (omega only (same, short))
+
+value-zero-first : (rest : List ℕ) (x : ℕ) → x < 256 → value (0 ∷ rest) x ≡ value rest x
+value-zero-first = value-start 0
+
+value-of-zero : (word : List ℕ) (x : ℕ) → x < 256 → AreZero word → value word x ≡ 0
+value-of-zero [] x _ _ = refl
+value-of-zero (byte ∷ rest) x small none =
+    ap (λ first. value (first ∷ rest) x) none.0
+    ∙ value-zero-first rest x small
+    ∙ value-of-zero rest x small none.1
+
+pub raise-one : (n : ℕ) → raise 1 n ≡ 1
+raise-one zero = refl
+raise-one (suc n) = ap (λ a. times a 1) (raise-one n)
+
+-- A codeword with no more bytes than its parity has is 0. Each step makes its first byte 0, and needs one root.
+pub light : (count : ℕ) (word : List ℕ)
+    → AreBytes word
+    → length word ≤ 255
+    → weight word ≤ count
+    → IsCodeword count word
+    → AreZero word
+light count [] _ _ _ _ = record {}
+light count (zero ∷ rest) are short few valid = (refl,
+    light count rest are.1 omega few
+      λ i small. sym (value-zero-first rest (power i) (power-small i)) ∙ valid i small)
+light zero (suc byte ∷ rest) are short few valid = absurd omega
+light (suc count) (suc byte ∷ rest) are short few valid =
+    let word = suc byte ∷ rest in
+    let by = power (length rest) in
+    let small-by = power-small (length rest) in
+    let left = thin by rest in
+    let valid-left : IsCodeword count left = λ i small.
+      sym (value-zero-first left (power i) (power-small i))
+      ∙ ap (λ first. value (first ∷ left) (power i))
+          (sym (ap (λ sum. times sum (suc byte)) (bit_xor_self by) ∙ zero-times (suc byte) are.0))
+      ∙ thin-valid count by word small-by are valid i small in
+    let none = zero-of-thin (length rest) rest (omega only short) omega are.1 (
+      light count left (thin-bytes by rest small-by are.1) (omega only (length-thin by rest, short))
+        (omega only (weight-thin by rest, few)) valid-left) in
+    let first : suc byte ≡ 0 =
+      sym (
+        value-first (suc byte) rest 1 omega are.0 are.1
+        ∙ ap (λ a. bit_xor (times (suc byte) a) (value rest 1)) (raise-one (length rest))
+        ∙ ap (bit_xor (times (suc byte) 1)) (value-of-zero rest 1 omega none)
+        ∙ bit_xor-zero (times (suc byte) 1)
+        ∙ times-one (suc byte) are.0)
+      ∙ valid 0 omega in
+    absurd (omega only first)
+
+weight-sum : (a b sum : ℕ) (rest : List ℕ)
+    → bit_xor a b ≡ sum
+    → weight (sum ∷ rest) ≡ cond (eqb a b) 0 1 + weight rest
+weight-sum a b zero rest is = grind only (same-of-zero-sum a b is)
+weight-sum a b (suc sum) rest is = grind only (is, bit_xor_self a)
+
+pub weight-add : (left right : List ℕ)
+    → length left ≡ length right
+    → weight (add left right) ≡ differences left right
+weight-add [] right _ = refl
+weight-add (a ∷ left) [] same = absurd omega
+weight-add (a ∷ left) (b ∷ right) same =
+    weight-sum a b (bit_xor a b) (add left right) refl
+    ∙ ap (λ more. cond (eqb a b) 0 1 + more) (weight-add left right omega)
+
+same-of-zero :
+    (left right : List ℕ) → length left ≡ length right → AreZero (add left right) → left ≡ right
+same-of-zero [] [] _ _ = refl
+same-of-zero [] (b ∷ right) same _ = absurd omega
+same-of-zero (a ∷ left) [] same _ = absurd omega
+same-of-zero (a ∷ left) (b ∷ right) same none =
+    ap (λ first. first ∷ left) (same-of-zero-sum a b none.0)
+    ∙ ap (λ rest. b ∷ rest) (same-of-zero left right omega none.1)
+
+pub distance : (count : ℕ) (left right : List ℕ)
+    → AreBytes left
+    → AreBytes right
+    → length left ≡ length right
+    → length left ≤ 255
+    → IsCodeword count left
+    → IsCodeword count right
+    → differences left right ≤ count
+    → left ≡ right
+distance count left right are are-right same short valid valid-right few =
+    same-of-zero left right same (
+      light count (add left right) (add-bytes left right are are-right)
+        (omega only (length-add left right same, short))
+        (omega only (weight-add left right same, few))
+        λ i small.
+          value-add 0 0 left right (power i) omega omega (power-small i) are are-right same
+          ∙ ap (λ a. bit_xor a (value right (power i))) (valid i small)
+          ∙ ap (bit_xor 0) (valid-right i small))
+
+-- So damage to a codeword shows, unless it is in more places than there are bytes of parity.
+pub damage-shows : (count : ℕ) (word damaged : List ℕ)
+    → AreBytes word
+    → AreBytes damaged
+    → length word ≡ length damaged
+    → length word ≤ 255
+    → IsCodeword count word
+    → word ≢ damaged
+    → differences word damaged ≤ count
+    → IsCodeword count damaged
+    → ⊥
+damage-shows count word damaged are are-damaged same short valid differ few still =
+    differ (distance count word damaged are are-damaged same short valid still few)
+
+differences-after : (front left right : List ℕ)
+    → length left ≡ length right
+    → differences (front ++ left) (front ++ right) ≤ length left
+differences-after [] [] right _ = omega
+differences-after [] (a ∷ left) [] _ = omega
+differences-after [] (a ∷ left) (b ∷ right) same = grind (differences-after [] left right)
+differences-after (a ∷ front) left right same = grind (differences-after front left right same)
+
+-- No other bytes make the message a codeword, so `parity` is all that its contract allows.
+pub parity-only : (count : ℕ) (message other : List ℕ)
+    → AreBytes message
+    → AreBytes other
+    → length other ≡ count
+    → length message + count ≤ 255
+    → IsCodeword count (message ++ other)
+    → other ≡ parity count message
+parity-only count message other are are-other long short valid =
+    let right = parity count message in
+    let same : length other ≡ length right = long ∙ sym (length-parity count message) in
+    let whole : message ++ other ≡ message ++ right =
+      distance count (message ++ other) (message ++ right)
+        (append-bytes message other are are-other)
+        (append-bytes message right are (parity-bytes count message are))
+        (omega only (length-append message other, length-append message right, same))
+        (omega only (length-append message other, long, short)) valid
+        (parity-valid count message are)
+        (omega only (differences-after message other right same, long)) in
+    sym (drop_left message other) ∙ ap (drop (length message)) whole ∙ drop_left message right
