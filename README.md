@@ -4,7 +4,7 @@
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
-> **Early work.** The format and its promise are proved. What you can run today is a Python version, and that is not proved. The goal is a program in [Rattle](https://github.com/anthropics/rattle) with a proof about the finished executable. It does not exist yet. Always keep the original somewhere else too.
+> **Early work.** The format and its promise are proved. What you can run today is a Python version, and that is not proved. The goal is a program in [Rattle](https://github.com/anthropics/rattle) with a proof about the finished executable. So far only a first step in that direction exists, [a program that copies its input](#the-first-rattle-program). Always keep the original somewhere else too.
 
 ## Try it
 
@@ -44,6 +44,25 @@ The Python version is only tested. This compares it with values that the proof c
 python3 python/try.py
 ```
 
+## The first Rattle program
+
+[passthrough](passthrough/src/main.rt) only copies its input to its output. It shows that a promise about a whole program can be proved down to the bytes of the executable, and `protect` and `restore` will be built in the same way. This is its promise:
+
+- If no read or write fails, the output is the whole input, and the status is 0.
+- If one fails, the status is 1.
+- At any moment, it has written nothing yet, or it has read everything and written the start of the input.
+
+It can still stop early if memory runs out. The proof allows for that.
+
+[GitHub checks all of this after every change](https://github.com/WEB-0/healfile/actions). It also plants mistakes in the program, and the proofs have to refuse each one.
+
+To build it yourself, you need Linux on x86-64 with AVX2 and 16 GB of memory. The first time takes about a quarter of an hour. The compiler is not an official download. [toolchain.env](ci/toolchain.env) says where it comes from, and its hash is checked.
+
+```sh
+ci/toolchain.sh   # puts Rattle next to this folder
+ci/programs.sh    # builds with all proofs, then runs the program
+```
+
 ## Limits
 
 - It repairs bytes that changed in place. If bytes were lost or added, everything behind them moves, and it refuses.
@@ -56,7 +75,7 @@ python3 python/try.py
 ## Plan
 
 - [x] The format and its promise, proved
-- [ ] A Rattle program that only copies its input, proved down to the bytes of the executable, on GitHub's machines. Everything else depends on this step.
+- [x] A Rattle program that only copies its input, proved down to the bytes of the executable, on GitHub's machines
 - [ ] `protect` and `restore` for files of up to 222 bytes, which fit into one word
 - [ ] Files of every size
 - [ ] Speed, and real photos

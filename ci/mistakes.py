@@ -15,7 +15,12 @@ MISTAKES = [
     ("passthrough", "writes nothing", "write_output(&input)", "write_output(&[])"),
     ("passthrough", "writes something else", "write_output(&input)", 'write_output(b"hello")'),
     ("passthrough", "hides a failed read", "return cli::CALL_FAILED", "return 0"),
+    ("passthrough", "promises less", "(result ≡ 0) × (output ≡ input)", "(result ≡ 0)"),
 ]
+
+# What Rattle prints when a proof is missing, or when one of ours no longer fits.
+# Any other error, such as a wrong type, would say nothing about the proofs.
+REFUSALS = ("has goals that its tactic doesn't prove", "/proofs/")
 
 
 def build(program):
@@ -37,10 +42,10 @@ def main():
             passed, output = build(program)
         finally:
             path.write_text(source, encoding="utf-8")
-        # Any other error, such as a wrong type, would say nothing about the proofs.
-        if not passed and "goal" not in output and "/proofs/" not in output:
-            sys.exit(f"{program} that {what} failed for another reason:\n{output}")
-        print(f"{'ACCEPTED' if passed else 'refused'}: a {program} that {what}", flush=True)
+        reasons = [line.strip() for line in output.splitlines() if any(words in line for words in REFUSALS)]
+        if not passed and not reasons:
+            sys.exit(f"a {program} that {what} failed for another reason:\n{output}")
+        print(f"{'ACCEPTED' if passed else 'refused'}: a {program} that {what}", *reasons[:2], sep="\n    ", flush=True)
         accepted += passed
     if accepted:
         sys.exit(f"the proofs accepted {accepted} of {len(MISTAKES)} mistakes")
