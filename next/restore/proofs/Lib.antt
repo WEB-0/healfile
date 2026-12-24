@@ -1,0 +1,116 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Guarantee
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Prim.Native.Nat use ℕ
+from Rattle.cli.specs use Moved
+from Rattle.cli.specs.Filter use Exits, NoneFailed, OnCourse, ReadAll
+from Rattle.healfile.specs.Format use Fits, IsRestored, Restores
+use Rattle.restore.crate.needs {𝓁} as needs
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Io use Exchange, bytes_in
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What `read_input` promises, if it gave the stored bytes.
+moved : (calls : List Exchange) (result : Option (List ℕ)) (stored : List ℕ)
+    → result ≡ some stored
+    → elim result [ some input ↦ Moved calls input [] × ReadAll calls | none ↦ ¬ NoneFailed calls ]
+    → Moved calls stored [] × ReadAll calls
+moved calls result stored is =
+    subst
+      (λ it. elim it [
+        | some input ↦ Moved calls input [] × ReadAll calls
+        | none ↦ ¬ NoneFailed calls
+      ])
+      is
+
+-- Calls that end well with one meaning of "right" do so with another that follows from it.
+exits : (IsRight Follows : (input output : List ℕ) → Type 0) (calls : List Exchange) (status : ℕ)
+    → ((input output : List ℕ) → IsRight input output → Follows input output)
+    → Exits IsRight calls status
+    → Exits Follows calls status
+exits IsRight Follows calls status follows it =
+    (λ well. ((it.0 well).0, follows _ _ (it.0 well).1), it.1)
+
+-- So do calls that are on course to it.
+on-course : (IsRight Follows : (input output : List ℕ) → Type 0) (calls : List Exchange)
+    → ((input output : List ℕ) → IsRight input output → Follows input output)
+    → OnCourse IsRight calls
+    → OnCourse Follows calls
+on-course IsRight Follows calls follows (only, inl nothing) = (only, inl nothing)
+on-course IsRight Follows calls follows (only, inr (ended, rest, are, right)) =
+    (only, inr (ended, rest, are, follows _ _ right))
+
+-- What `restore` promises, once it is known what it gave, and what it was given.
+restored : (input stored : List ℕ) (result it : Option (List ℕ))
+    → input ≡ stored
+    → result ≡ it
+    → IsRestored stored result
+    → IsRestored input it
+restored input stored result it is-input is right =
+    subst (λ from. IsRestored from it) (sym is-input) (subst (IsRestored stored) is right)
+
+pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
+main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+
+pub main-returns-else-restore : needs.main-returns-else-restore-goal
+main-returns-else-restore known _ ends =
+    let read =
+      moved known.read_input-stored.io known.read_input-stored.result known.in-Some.field-0
+        known.in-Some.is known.read_input-stored.ensures.io in
+    record {
+      plain = tt;
+      io =
+          rw (only_own ends)
+            (λ _. (read.1,
+                inr (refl, read.0.wrote,
+                  restored (bytes_in 0 known.read_input-stored.io) known.deref.result.now
+                    known.restore-file.result none (read.0.read ∙ sym known.deref.ensures.value)
+                    known.in-None-restore.is known.restore-file.ensures.value)),
+              λ failed. absurd (failed read.0.well));
+    }
+
+pub main-write_output-always : needs.main-write_output-always-goal
+main-write_output-always known =
+    let before = known.read_input-stored.io in
+    let stored = known.deref.result.now in
+    let file = known.in-Some-restore.field-0 in
+    let read =
+      moved before known.read_input-stored.result known.in-Some.field-0 known.in-Some.is
+        known.read_input-stored.ensures.io in
+    own_steps λ calls.
+      on-course (λ input output. (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
+        (λ input output. Fits 223 32 output input) calls λ input output it.
+        (restored input stored known.restore-file.result (some output)
+          (it.0 ∙ read.0.read ∙ sym known.deref.ensures.value)
+          (known.in-Some-restore.is ∙ ap some (sym (it.1 ∙ known.deref-2.ensures.value)))
+          known.restore-file.ensures.value).1
+
+pub main-returns : needs.main-returns-goal
+main-returns known _ ends =
+    let before = known.read_input-stored.io in
+    let status = known.write_output.result in
+    let stored = known.deref.result.now in
+    let file = known.in-Some-restore.field-0 in
+    let read =
+      moved before known.read_input-stored.result known.in-Some.field-0 known.in-Some.is
+        known.read_input-stored.ensures.io in
+    record {
+      plain = tt;
+      io = rw (only_own ends) (
+          exits
+            (λ input output.
+              (status ≡ 0) × (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
+            (Restores status) known.write_output.io status
+            (λ input output it.
+              inl (it.0,
+                restored input stored known.restore-file.result (some output)
+                  (it.1 ∙ read.0.read ∙ sym known.deref.ensures.value)
+                  (known.in-Some-restore.is ∙ ap some (sym (it.2 ∙ known.deref-2.ensures.value)))
+                  known.restore-file.ensures.value))
+            known.write_output.ensures.io);
+    }

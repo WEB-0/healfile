@@ -1,0 +1,270 @@
+-- Where bytes were lost or added in one run, and why one of the places that `restore` tries is near enough to it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Lemmas.Code use append-bytes, zeros-bytes
+from Rattle.healfile.crate.proofs.FormatLaws use either, length-table, one-run, take-bytes
+from Rattle.healfile.specs.Format use IsOneSplice, IsRepairable, padded, protect, realigned, word, words
+from native.List use
+    drop, get_or, get_or-append, get_or-append_right, get_or-drop, get_or-eq_default, get_or-take,
+    length, length-append, length-drop, length-replicate, length-take_of_le, replicate, take,
+    take-append-drop, take_of_length-le
+from native.Nat use div-mul-le_self, div-le_of_le-mul, lt-div-mul-add, mul-le-mul_right
+from std.List use List, [], ◌++◌, ◌∷◌, append-nil
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Three lists behind each other
+
+length-three : (a b c : List ℕ) → length (a ++ b ++ c) ≡ length a + length b + length c
+length-three a b c = length-append (a ++ b) c ∙ ap (λ l. l + length c) (length-append a b)
+
+get-first : (a b c : List ℕ) (i : ℕ) → i < length a → get_or (a ++ b ++ c) i 0 ≡ get_or a i 0
+get-first a b c i low =
+    get_or-append (a ++ b) c 0 i (omega (low, length-append a b)) ∙ get_or-append a b 0 i low
+
+get-second : (a b c : List ℕ) (i : ℕ)
+    → length a ≤ i
+    → i < length a + length b
+    → get_or (a ++ b ++ c) i 0 ≡ get_or b (i - length a) 0
+get-second a b c i low high =
+    get_or-append (a ++ b) c 0 i (omega (high, length-append a b)) ∙ get_or-append_right a b 0 i low
+
+get-third : (a b c : List ℕ) (i k : ℕ)
+    → i ≡ length a + length b + k
+    → get_or (a ++ b ++ c) i 0 ≡ get_or c k 0
+get-third a b c i k is =
+    get_or-append_right (a ++ b) c 0 i (omega (is, length-append a b))
+    ∙ ap (λ j. get_or c j 0) (omega (is, length-append a b))
+
+get-zeros : (n i : ℕ) → get_or {A = ℕ} (replicate n 0) i 0 ≡ 0
+unfolding replicate
+get-zeros zero i = refl
+get-zeros (suc n) zero = refl
+get-zeros (suc n) (suc i) = get-zeros n i
+
+-- How many bytes `take` gives.
+length-taken : (n : ℕ) (list : List ℕ) → (n ≤ length list) ⊎ (length list ≤ n)
+    → ((n ≤ length list) × (length (take n list) ≡ n)) ⊎ ((length list ≤ n) × (length (take n list) ≡ length list))
+length-taken n list (inl low) = inl (low, length-take_of_le n list low)
+length-taken n list (inr high) = inr (high, ap length (take_of_length-le list high))
+
+-- ---- A list with its length set right
+
+mod _ (long at : ℕ) (stored : List ℕ) where
+  front : List ℕ
+  front = take at stored
+
+  zeros : List ℕ
+  zeros = replicate (long - length stored) 0
+
+  rest : List ℕ
+  rest = drop (at + (length stored - long)) stored
+
+  sizes : ((at ≤ length stored) × (length front ≡ at)) ⊎ ((length stored ≤ at) × (length front ≡ length stored))
+  unfolding front
+  sizes = length-taken at stored omega
+
+  length-zeros : length zeros ≡ long - length stored
+  unfolding zeros
+  length-zeros = length-replicate {A = ℕ} (long - length stored) 0
+
+  length-rest : length rest ≡ length stored - (at + (length stored - long))
+  unfolding rest
+  length-rest = length-drop (at + (length stored - long)) stored
+
+  pub length-realigned : at ≤ long → length (realigned long at stored) ≡ long
+  unfolding front zeros rest
+  length-realigned low =
+      length-three front zeros rest
+      ∙ either (λ it. omega (it, length-zeros, length-rest))
+          (λ it. omega (it, length-zeros, length-rest)) sizes
+
+  -- If the list ends before `at`, only zeros are added.
+  outside : (i : ℕ)
+      → length stored ≤ at
+      → length front ≡ length stored
+      → (i < length stored) ⊎ ((length stored ≤ i) × (i < length stored + length zeros)) ⊎ (length stored + length zeros ≤ i)
+      → get_or (realigned long at stored) i 0 ≡ get_or stored i 0
+  unfolding front zeros rest
+  outside i high same (inl low) =
+      get-first front zeros rest i (omega (low, same)) ∙ get_or-take at stored i 0 omega
+  outside i high same (inr (inl it)) =
+      get-second front zeros rest i (omega (it, same)) (omega (it, same))
+      ∙ get-zeros (long - length stored) (i - length front)
+      ∙ sym (get_or-eq_default stored 0 it.0)
+  outside i high same (inr (inr it)) =
+      get-third front zeros rest i (i - length stored - length zeros) (omega (it, same))
+      ∙ get_or-drop (at + (length stored - long)) stored (i - length stored - length zeros) 0
+      ∙ get_or-eq_default stored 0 omega
+      ∙ sym (get_or-eq_default stored 0 omega)
+
+  -- In front of `at` nothing moves.
+  pub in-front : (i : ℕ) → i < at → get_or (realigned long at stored) i 0 ≡ get_or stored i 0
+  unfolding front zeros rest
+  in-front i low = go sizes
+    where
+      go : ((at ≤ length stored) × (length front ≡ at)) ⊎ ((length stored ≤ at) × (length front ≡ length stored))
+          → get_or (realigned long at stored) i 0 ≡ get_or stored i 0
+      go (inl it) = get-first front zeros rest i (omega (low, it)) ∙ get_or-take at stored i 0 low
+      go (inr it) = outside i it.0 it.1 omega
+
+  -- Behind it, a byte stands as far from the end as before.
+  pub in-back : (i k : ℕ)
+      → at ≤ i
+      → at ≤ k
+      → i < long
+      → i + length stored ≡ long + k
+      → get_or (realigned long at stored) i 0 ≡ get_or stored k 0
+  unfolding front zeros rest
+  in-back i k after behind low is = go sizes
+    where
+      go : ((at ≤ length stored) × (length front ≡ at)) ⊎ ((length stored ≤ at) × (length front ≡ length stored))
+          → get_or (realigned long at stored) i 0 ≡ get_or stored k 0
+      go (inl it) =
+          get-third front zeros rest i (k - (at + (length stored - long))) (omega (it, length-zeros, after, behind, is))
+          ∙ get_or-drop (at + (length stored - long)) stored (k - (at + (length stored - long))) 0
+          ∙ ap (λ j. get_or stored j 0) (omega (after, behind, is))
+      go (inr it) = absurd (omega (it.0, behind, low, is))
+
+  -- Between them there are zeros.
+  pub in-gap : (i : ℕ)
+      → at ≤ i
+      → i < long
+      → i + length stored < at + long
+      → get_or (realigned long at stored) i 0 ≡ 0
+  unfolding front zeros rest
+  in-gap i behind low before =
+      get-second front zeros rest i (either (λ it. omega (it, behind)) (λ it. omega (it, behind)) sizes)
+        (either (λ it. omega (it, length-zeros, before, low)) (λ it. omega (it, length-zeros, before, low)) sizes)
+      ∙ get-zeros (long - length stored) (i - length front)
+
+-- If the length is right, nothing moves.
+pub nothing-moves :
+    (long at : ℕ) (stored : List ℕ) → length stored ≡ long → realigned long at stored ≡ stored
+unfolding replicate
+nothing-moves long at stored same =
+    let none-missing : long - length stored ≡ 0 = omega same in
+    let none-added : at + (length stored - long) ≡ at = omega same in
+    ap (λ n. take at stored ++ replicate n 0 ++ drop (at + (length stored - long)) stored) none-missing
+    ∙ ap (λ n. take at stored ++ [] ++ drop n stored) none-added
+    ∙ ap (λ l. l ++ drop at stored) (append-nil (take at stored))
+    ∙ take-append-drop at stored
+
+drop-bytes : (n : ℕ) (list : List ℕ) → AreBytes list → AreBytes (drop n list)
+drop-bytes zero list are = are
+drop-bytes (suc n) [] are = are
+drop-bytes (suc n) (a ∷ list) are = drop-bytes n list are.1
+
+pub realigned-bytes : (long at : ℕ) (stored : List ℕ) → AreBytes stored → AreBytes (realigned long at stored)
+realigned-bytes long at stored are =
+    append-bytes (take at stored ++ replicate (long - length stored) 0) (drop (at + (length stored - long)) stored)
+      (append-bytes (take at stored) (replicate (long - length stored) 0) (take-bytes at stored are) (zeros-bytes (long - length stored)))
+      (drop-bytes (at + (length stored - long)) stored are)
+
+-- ---- One run is replaced by another one.
+
+mod _ (written stored others : List ℕ) (from_place lost : ℕ) (inside : from_place + lost ≤ length written)
+    (is : stored ≡ take from_place written ++ others ++ drop (from_place + lost) written) where
+  length-before : length (take from_place written) ≡ from_place
+  length-before = length-take_of_le from_place written omega
+
+  pub length-spliced : length stored + lost ≡ length written + length others
+  length-spliced =
+      omega (ap length is, length-three (take from_place written) others (drop (from_place + lost) written), length-before,
+        length-drop (from_place + lost) written)
+
+  untouched-front : (i : ℕ) → i < from_place → get_or stored i 0 ≡ get_or written i 0
+  untouched-front i low =
+      ap (λ l. get_or l i 0) is
+      ∙ get-first (take from_place written) others (drop (from_place + lost) written) i (omega (low, length-before))
+      ∙ get_or-take from_place written i 0 low
+
+  untouched-back : (i k : ℕ)
+      → from_place + lost ≤ i
+      → k + lost ≡ i + length others
+      → get_or stored k 0 ≡ get_or written i 0
+  untouched-back i k behind same =
+      ap (λ l. get_or l k 0) is
+      ∙ get-third (take from_place written) others (drop (from_place + lost) written) k (i - (from_place + lost))
+          (omega (behind, same, length-before))
+      ∙ get_or-drop (from_place + lost) written (i - (from_place + lost)) 0
+      ∙ ap (λ j. get_or written j 0) (omega behind)
+
+  -- If the length is set right at `at`, all wrong bytes lie in one run, from `start` on.
+  -- It takes in what lies between `at` and the place of the damage, and so it is short if those are near each other.
+  pub one-run-left : (at start count : ℕ)
+      → at ≤ length written
+      → start ≤ at
+      → start ≤ from_place
+      → from_place + lost ≤ start + count
+      → at + (lost - length others) ≤ start + count
+      → (i : ℕ)
+      → (i < start) ⊎ (start + count ≤ i)
+      → get_or (realigned (length written) at stored) i 0 ≡ get_or written i 0
+  one-run-left at start count within first second third fourth i (inl low) =
+      in-front (length written) at stored i omega ∙ untouched-front i omega
+  one-run-left at start count within first second third fourth i (inr high) = go omega
+    where
+      go : (i < length written) ⊎ (length written ≤ i)
+          → get_or (realigned (length written) at stored) i 0 ≡ get_or written i 0
+      go (inl low) =
+          let k = i + length others - lost in
+          in-back (length written) at stored i k omega omega low (omega length-spliced)
+          ∙ untouched-back i k omega omega
+      go (inr beyond) =
+          get_or-eq_default (realigned (length written) at stored) 0
+            (omega (length-realigned (length written) at stored within, beyond))
+          ∙ sym (get_or-eq_default written 0 beyond)
+
+-- ---- The places that are tried
+
+-- Every 15th row of n bytes, from row 0 to row 255. Some of them is within 8 rows of any place.
+pub near-place : (n from_place : ℕ)
+    → 0 < n
+    → from_place ≤ 255 * n
+    → (place : ℕ) × (place < 18) × (place * 15 * n ≤ from_place + 8 * n) × (from_place ≤ place * 15 * n + 8 * n)
+near-place n from_place some-words low =
+    let row = from_place / n in
+    let place = (row + 7) / 15 in
+    let row-low : row ≤ 255 = div-le_of_le-mul n (omega low) in
+    let below : place * 15 * n ≤ (row + 7) * n = mul-le-mul_right n omega in
+    let above : (row + 1) * n ≤ (place * 15 + 8) * n = mul-le-mul_right n omega in
+    (place, omega row-low, omega (below, div-mul-le_self from_place n),
+      omega (above, lt-div-mul-add {a = from_place} {b = n} some-words))
+
+pub length-written : (file : List ℕ) → length (protect 223 32 file) ≡ 255 * words 223 file
+length-written file =
+    length-table (255 * words 223 file) λ at.
+      get_or (word 223 32 (words 223 file) (padded 223 file) (at % words 223 file)) (at / words 223 file) 0
+
+-- So one of the 18 places is right, if the number of words is.
+pub place-that-fits : (file stored others : List ℕ) (from_place lost : ℕ)
+    → AreBytes stored
+    → IsOneSplice 223 32 file stored from_place lost others
+    → (place : ℕ)
+      × (place < 18)
+      × IsRepairable 223 32 file (realigned (255 * words 223 file) (place * 15 * words 223 file) stored)
+place-that-fits file stored others from_place lost are splice =
+    let written = protect 223 32 file in
+    let n = words 223 file in
+    let long = length-written file in
+    let near = near-place n from_place omega (omega (splice.1, long)) in
+    let at = near.0 * 15 * n in
+    let within : at ≤ length written =
+      omega (mul-le-mul_right {m = near.0 * 15} {n = 255} n (omega near.1), long) in
+    let fits : (start : ℕ)
+        → start ≤ at
+        → start ≤ from_place
+        → from_place + lost ≤ start + 16 * n
+        → at + (lost - length others) ≤ start + 16 * n
+        → IsRepairable 223 32 file (realigned (length written) at stored) =
+      λ start a b c d.
+        one-run file (realigned (length written) at stored) start
+          (realigned-bytes (length written) at stored are, length-realigned (length written) at stored within,
+            one-run-left written stored others from_place lost splice.1 splice.4 at start (16 * n) within a b c d) in
+    let cases : (at ≤ from_place) ⊎ (from_place ≤ at) = omega in
+    (near.0, near.1,
+      subst (λ m. IsRepairable 223 32 file (realigned m at stored)) long (
+        either (λ first. fits at omega first (omega (near.3, splice.2)) (omega splice.2))
+          (λ second. fits from_place second omega (omega splice.2) (omega (near.2, splice.2))) cases))

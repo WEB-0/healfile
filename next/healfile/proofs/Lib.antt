@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ChecksumGoals
+mod ChecksumLaws
+mod Distance
+mod Example
+mod FormatLaws
+pub mod Goals
+mod LoopLaws
+mod MovedLaws
+mod Promises
+mod ProtectLaws
+mod RestoreLaws
+mod SearchLaws
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
