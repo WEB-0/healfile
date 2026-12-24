@@ -12,9 +12,8 @@ from Rattle.healfile.crate.needs use
     aligned-returns-then-len-n-clause-found-goal, aligned-weave-requires-goal,
     column-places-preserved-goal, differs-returns-clause-no-goal, differs-returns-clause-yes-goal,
     is_almost_empty-loop-byte-preserved-goal, is_lost-returns-else-nearest-goal,
-    may_end-returns-else-nearest-goal,
-    may_end-returns-goal, may_end-returns-then-last-ne0-goal, may_end-zeros-init-goal,
-    may_end-zeros-preserved-goal, mended-words-preserved-goal,
+    may_end-returns-else-nearest-goal, may_end-returns-goal, may_end-returns-then-last-ne0-goal,
+    may_end-zeros-init-goal, may_end-zeros-preserved-goal, mended-words-preserved-goal,
     moved-returns-goal, moved-returns-then-differs-goal, moved-tries-preserved-3-goal,
     moved-tries-preserved-goal, nearest-returns-then-is_almost_empty-clause-found-goal,
     nearest-returns-then-is_almost_empty-clause-near-goal,
@@ -157,8 +156,7 @@ moved-tries-preserved known =
     let t = known.tries.next in
     let same : t / 18 * 255 ≡ length stored =
       ap (λ m. m * 255) (sym known.n.is) ∙ known.if-n-len.is ∙ known.len-3.ensures.value in
-    none-more (length stored / 263 * 18) stored t known.next-2.result known.tries.found
-      known.next-2.is
+    none-more stored t known.next-2.result known.tries.found known.next-2.is
       (λ file are fits.
         known.requires file are (
           subst (IsRepairable 223 32 file) (same-again t stored same) fits)) known.tries.invariant
@@ -170,8 +168,9 @@ moved-tries-preserved-3 known =
     let n = known.n.result in
     let file = known.in-Some.field-0 in
     let right = known.aligned-file.ensures.fits file known.in-Some.is in
-    one-more-file (length stored / 263 * 18) stored t known.next-2.result known.tries.found file
-      known.next-2.is right.0 (as-tried t n file stored known.n.is right.1)
+    one-more-file stored t known.next-2.result known.tries.found file known.next-2.is
+      (omega only (known.len-2.ensures.value, known.end.is, known.tries-test.is)) right.0
+      (as-tried t n file stored known.n.is right.1)
       (λ other is.
         known.differs.ensures.no known.if-differs.is other is ∙ known.deref.ensures.value)
       (λ other are fits.
@@ -186,18 +185,17 @@ moved-returns-then-differs known =
     let file = known.in-Some.field-0 in
     let right = known.aligned-file.ensures.fits file known.in-Some.is in
     let other = known.differs.ensures.yes known.if-differs.is in
-    several (length stored / 263 * 18) stored
-      (bytes-of-items stored known.ranges.stored-items) refl known.requires t known.tries.found file
-      other.0 known.tries.invariant other.1
-      (λ same. other.2 (same ∙ sym known.deref.ensures.value)) right.0
+    several stored (bytes-of-items stored known.ranges.stored-items) known.requires t
+      known.tries.found file other.0 known.tries.invariant other.1
+      (λ same. other.2 (same ∙ sym known.deref.ensures.value))
+      (omega only (known.len-2.ensures.value, known.end.is, known.tries-test.is)) right.0
       (as-tried t known.n.result file stored known.n.is right.1)
 
 pub moved-returns : moved-returns-goal {𝓁}
 moved-returns known =
     let stored = known.args.stored.now in
-    all-tried (length stored / 263 * 18) stored
-      (bytes-of-items stored known.ranges.stored-items) refl known.requires known.tries.next
-      known.tries.found
+    all-tried stored (bytes-of-items stored known.ranges.stored-items) known.requires
+      known.tries.next known.tries.found
       (omega only (known.len-2.ensures.value, known.end.is, known.tries-test.is))
       known.tries.invariant
 

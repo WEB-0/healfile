@@ -101,11 +101,14 @@ realigned long at stored =
     ++ replicate (long - length stored) 0
     ++ drop (at + (length stored - long)) stored
 
--- `stored` is repairable once its length is set right at one place, or it is without that.
+-- `stored` is repairable once its length is set right at one place, or it is without that. For each word, it has at most
+-- `checks / 4` bytes too many or too few.
 abbrev pub Fits : (size checks : ℕ) (file stored : List ℕ) → Type 0
 Fits size checks file stored =
-    (at : ℕ) × IsRepairable size checks file
-      (realigned (length (protect size checks file)) at stored)
+    (length stored ≤ length (protect size checks file) + checks / 4 * words size file)
+    × (length (protect size checks file) ≤ length stored + checks / 4 * words size file)
+    × (at : ℕ) × IsRepairable size checks file
+        (realigned (length (protect size checks file)) at stored)
 
 -- One run of `lost` bytes from `from_place` on is gone, and `others` stand in its place. Both have up to `checks / 4` bytes
 -- for each word, and either may be empty: then bytes were only added, or only lost. The rest is as it was written.

@@ -146,22 +146,30 @@ function realigned (stored, long, at, w = 0, step = 1) {
   return bytes
 }
 
+// Mends a word of its own. False if no valid word is within 16 places.
+function mendWord (word) {
+  let others = 0
+  for (let p = 0; p < HEIGHT; p++) if (word[p]) others++
+  if (others > LIMIT) return !divide(word, 1, 0) || mend(word, 1, 0)
+  word.fill(0) // this is quicker to see
+  return true
+}
+
 // Whether the padded file can end as it has to, with a 1 and at most 222 zeros. Most tries fail at the first word here.
 function mayEnd (stored, n, at) {
   for (let w = n - 1; w >= 0 && w >= n - SIZE; w--) {
     const word = realigned(stored, HEIGHT * n, at, w, n)
-    if (divide(word, 1, 0) && !mend(word, 1, 0)) return false
+    if (!mendWord(word)) return false
     if (word[SIZE - 1]) return word[SIZE - 1] === 1
   }
   return n < SIZE
 }
 
-// Whether 64 words, spread over all of them, have a valid one nearby. In a file of little but ones, a try can find many valid
-// words before the first other one. This ends it soon.
+// Looks at 64 words that are spread over all of them, and then at every 100th. False if one of them has no valid word nearby.
+// In a file of little but ones, a try can find many valid words before the first other one. This ends it soon.
 function mayFit (stored, n, at) {
-  for (let w = 0, step = Math.floor(n / 64) + 1; w < n; w += step) {
-    const word = realigned(stored, HEIGHT * n, at, w, n)
-    if (divide(word, 1, 0) && !mend(word, 1, 0)) return false
+  for (const step of [Math.floor(n / 64) + 1, 100]) {
+    for (let w = 0; w < n; w += step) if (!mendWord(realigned(stored, HEIGHT * n, at, w, n))) return false
   }
   return true
 }
@@ -170,7 +178,7 @@ function mayFit (stored, n, at) {
 // there may have been, one of 18 places is near enough. Null also if two files fit, since nobody can tell which it was.
 function moved (stored) {
   let found = null
-  for (let n = Math.max(1, Math.floor(stored.length / 263)); n <= stored.length / 247; n++) {
+  for (let n = Math.ceil(stored.length / 263); n <= stored.length / 247; n++) {
     if (n * HEIGHT === stored.length) continue
     for (let at = 0; at <= HEIGHT * n; at += 15 * n) {
       const file = mayEnd(stored, n, at) && mayFit(stored, n, at) && unmoved(realigned(stored, HEIGHT * n, at))

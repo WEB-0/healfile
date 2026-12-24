@@ -9,8 +9,8 @@ It never writes over a file that exists.
 A word is 223 bytes of the file and 32 bytes for repair. There are n = (size + 4) // 223 + 1 words, side by side:
 byte p of the output belongs to word p % n. After the file come its CRC-32, a byte 1 and zeros, up to 223 * n bytes.
 The bytes for repair are a Reed-Solomon code over GF(256), polynomial 0x11d, with the roots 2^0 to 2^31.
-So restore gives the file back if one run of up to 16 * n bytes was overwritten, or if up to 8 * n bytes were lost or
-added in one place.
+So restore gives the file back if one run of up to 16 * n bytes was overwritten. It also does if up to 8 * n bytes were
+lost or added in one place, unless by chance another file fits then too.
 """
 import os
 import sys
@@ -136,7 +136,7 @@ def moved(stored):
     For each number of words that there may have been, one of 18 places is near enough. It is also None if two files fit,
     since nobody can tell which it was."""
     long, found = len(stored), None
-    tries = [(n, r * n) for n in range(max(long // 263, 1), long // 247 + 1) if n * 255 != long for r in range(0, 256, 15)]
+    tries = [(n, r * n) for n in range(-(-long // 263), long // 247 + 1) if n * 255 != long for r in range(0, 256, 15)]
     words = lambda n, at, count: [realigned(stored, 255 * n, at, r * n - count, r * n) for r in range(1, 256)]
     for i in range(0, len(tries), 1024):
         some = tries[i:i + 1024]
@@ -146,8 +146,10 @@ def moved(stored):
             if last == 0: last = next((it for it in lasts(words(n, at, min(n, SIZE))) if it != 0), int(n < SIZE))
             if last != 1: continue
             whole = realigned(stored, 255 * n, at, 0, 255 * n)
-            # In a file of little but ones, many words are valid. So 64 of them, from everywhere, are looked at first.
-            if None in lasts([whole[r * n:(r + 1) * n:n // 64 + 1] for r in range(255)]): continue
+            # In a file of little but ones, many words are valid. So 64 of them, from everywhere, and then every 100th are
+            # looked at first.
+            some_words = ([whole[r * n:(r + 1) * n:step] for r in range(255)] for step in (n // 64 + 1, 100))
+            if any(None in lasts(rows) for rows in some_words): continue
             file = unmoved(whole, SIZE, CHECKS)
             if file is None: continue
             if found not in (None, file): return None

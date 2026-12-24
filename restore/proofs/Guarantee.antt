@@ -7,7 +7,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Guarantee {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from Rattle.cli.specs.Filter use Exits, OnCourse
-from Rattle.healfile.specs.Format use Fits, Restores
+from Rattle.healfile.specs.Format use Restores
 from Rattle.restore.contracts {𝓁} use main-guarantee
 from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
 from RattleDenotation.Platform use Exchange
@@ -18,7 +18,7 @@ from std.Option use none
 from std.Path use refl, ◌≡◌
 
 abbrev Always : List Exchange → Type 0
-Always = OnCourse λ stored output. Fits 223 32 output stored
+Always = OnCourse (Restores 0)
 
 abbrev Ends : (status : ℕ) → List Exchange → Type 0
 Ends status calls = Exits (Restores status) calls status

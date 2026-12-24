@@ -5,11 +5,11 @@
 #![never_panics]
 
 ghost { from Rattle.cli.specs.Filter use Exits, OnCourse };
-ghost { from Rattle.healfile.specs.Format use Fits, Restores };
+ghost { from Rattle.healfile.specs.Format use Restores };
 ghost { from Rattle.std.specs.System.Io use Own, all_calls };
 
 fn main() -> u8
-    always io { Own (OnCourse λ stored output. Fits 223 32 output stored) io.log }
+    always io { Own (OnCourse (Restores 0)) io.log }
     ensures io { Exits (Restores result) (all_calls io.log) result }
 {
     let Some(stored) = cli::read_input() else {

@@ -22,13 +22,17 @@ within-rows t = mul-le-mul_right (t / 18) omega
 
 -- What fits after a try fits.
 pub tried-fits : (t : ℕ) (file stored : List ℕ)
+    → 247 * (t / 18) ≤ length stored
+    → length stored ≤ 263 * (t / 18)
     → IsRepairable 223 32 file (tried t stored)
     → Fits 223 32 file stored
-tried-fits t file stored fits =
+tried-fits t file stored least most fits =
     let at = t % 18 * 15 * (t / 18) in
     let long : 255 * (t / 18) ≡ length (protect 223 32 file) =
       sym (length-realigned (255 * (t / 18)) at stored (within-rows t)) ∙ fits.1 in
-    (at, subst (λ l. IsRepairable 223 32 file (realigned l at stored)) long fits)
+    let words-of = length-written file in
+    (omega (most, long, words-of), omega (least, long, words-of), at,
+      subst (λ l. IsRepairable 223 32 file (realigned l at stored)) long fits)
 
 -- The code divides `t` once, and keeps it as `n`.
 mod _ (t n : ℕ) (file stored : List ℕ) (is-n : n ≡ t / 18) where
@@ -62,14 +66,15 @@ as-it-is stored file it is fits found =
     let right = fits file is in
     let same : realigned (length (protect 223 32 file)) 0 stored ≡ stored =
       nothing-moves (length (protect 223 32 file)) 0 stored right.1.1 in
-    (right.0, (0, subst (IsRepairable 223 32 file) (sym same) right.1),
+    (right.0,
+      (omega right.1.1, omega right.1.1, 0, subst (IsRepairable 223 32 file) (sym same) right.1),
       λ other are fits-other. some-injective file other (sym is ∙ found other are fits-other),
       λ _ _ _ _ _ _. inr right.1)
 
-mod _ (first : ℕ) (stored : List ℕ) where
-  pub nothing-tried :
-      (t : ℕ) (found : Option (List ℕ)) → t ≤ first → found ≡ none → IsFound first t stored found
-  nothing-tried t found start is = (λ file it. absurd cc, λ before file low high. absurd omega)
+mod _ (stored : List ℕ) where
+  -- The first try is for so many words that there aren't too many bytes for them.
+  abbrev first : ℕ
+  first = (length stored + 262) / 263 * 18
 
   -- No file fits this time.
   pub none-more : (t next : ℕ) (found : Option (List ℕ))
@@ -77,8 +82,8 @@ mod _ (first : ℕ) (stored : List ℕ) where
       → ((file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file (tried t stored))
       → IsFound first t stored found
       → IsFound first next stored found
-  none-more t next found is nothing so-far =
-      (so-far.0, λ before file low high are fits. go before file low are fits omega)
+  none-more t next found is nothing so-far = (omega (is, so-far.0), so-far.1,
+      λ before file low high are fits. go before file low are fits omega)
     where
       go : (before : ℕ) (file : List ℕ)
           → first ≤ before
@@ -86,7 +91,7 @@ mod _ (first : ℕ) (stored : List ℕ) where
           → IsRepairable 223 32 file (tried before stored)
           → (before < t) ⊎ (before ≡ t)
           → found ≡ some file
-      go before file low are fits (inl less) = so-far.1 before file low less are fits
+      go before file low are fits (inl less) = so-far.2 before file low less are fits
       go before file low are fits (inr same) =
           absurd
             (nothing file are (subst (λ s. IsRepairable 223 32 file (tried s stored)) same fits))
@@ -94,6 +99,7 @@ mod _ (first : ℕ) (stored : List ℕ) where
   -- A file fits this time, and there was no other one before.
   pub one-more-file : (t next : ℕ) (found : Option (List ℕ)) (file : List ℕ)
       → next ≡ t + 1
+      → 247 * (t / 18) ≤ length stored
       → AreBytes file
       → IsRepairable 223 32 file (tried t stored)
       → ((other : List ℕ) → found ≡ some other → other ≡ file)
@@ -103,14 +109,13 @@ mod _ (first : ℕ) (stored : List ℕ) where
           → some file ≡ some other)
       → IsFound first t stored found
       → IsFound first next stored (some file)
-  one-more-file t next found file is are fits same only so-far =
-      (λ it is-it.
-          let it-is : file ≡ it = some-injective file it is-it in
-          (subst AreBytes it-is are,
-            tried-fits t it stored
-              (subst (λ f. IsRepairable 223 32 f (tried t stored)) it-is fits)),
-        λ before other low high are-other fits-other.
-          go before other low are-other fits-other omega)
+  one-more-file t next found file is least are fits same only so-far = (omega (is, so-far.0),
+      λ it is-it.
+        let it-is : file ≡ it = some-injective file it is-it in
+        (subst AreBytes it-is are,
+          tried-fits t it stored least (omega so-far.0)
+            (subst (λ f. IsRepairable 223 32 f (tried t stored)) it-is fits)),
+      λ before other low high are-other fits-other. go before other low are-other fits-other omega)
     where
       go : (before : ℕ) (other : List ℕ)
           → first ≤ before
@@ -119,7 +124,7 @@ mod _ (first : ℕ) (stored : List ℕ) where
           → (before < t) ⊎ (before ≡ t)
           → some file ≡ some other
       go before other low are-other fits-other (inl less) =
-          ap some (sym (same other (so-far.1 before other low less are-other fits-other)))
+          ap some (sym (same other (so-far.2 before other low less are-other fits-other)))
       go before other low are-other fits-other (inr now) =
           only other are-other
             (subst (λ s. IsRepairable 223 32 other (tried s stored)) now fits-other)
@@ -130,11 +135,10 @@ mod _ (first : ℕ) (stored : List ℕ) where
   pub its-try : (file others : List ℕ) (from_place lost : ℕ)
       → AreBytes stored
       → IsOneSplice 223 32 file stored from_place lost others
-      → first ≡ length stored / 263 * 18
       → (t : ℕ) × (first ≤ t)
         × (t < (length stored / 247 + 1) * 18)
         × IsRepairable 223 32 file (tried t stored)
-  its-try file others from_place lost are splice start =
+  its-try file others from_place lost are splice =
       let n = words 223 file in
       let place = place-that-fits file stored others from_place lost are splice in
       let long : length stored + lost ≡ 255 * n + length others =
@@ -143,12 +147,12 @@ mod _ (first : ℕ) (stored : List ℕ) where
       let t = n * 18 + place.0 in
       let is-n : n ≡ t / 18 = omega place.1 in
       let is-place : place.0 ≡ t % 18 = omega place.1 in
-      (t, omega (start, long, splice.2, splice.3), omega (long, splice.2, splice.3, place.1),
+      (t, omega (long, splice.2, splice.3), omega (long, splice.2, splice.3, place.1),
         subst (λ m. IsRepairable 223 32 file (realigned (255 * m) (t % 18 * 15 * m) stored)) is-n
           (subst (λ p. IsRepairable 223 32 file (realigned (255 * n) (p * 15 * n) stored)) is-place
             place.2))
 
-  mod _ (are : AreBytes stored) (start : first ≡ length stored / 263 * 18)
+  mod _ (are : AreBytes stored)
       (unmoved : (file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored) where
     -- All were tried.
     pub all-tried : (t : ℕ) (found : Option (List ℕ))
@@ -157,34 +161,35 @@ mod _ (first : ℕ) (stored : List ℕ) where
         → IsRestored stored found
     all-tried t none end so-far = (unmoved,
         λ file others from_place lost are-file splice.
-          let it = its-try file others from_place lost are splice start in
-          let impossible : none ≡ some file = so-far.1 it.0 file it.1 omega are-file it.3 in
+          let it = its-try file others from_place lost are splice in
+          let impossible : none ≡ some file = so-far.2 it.0 file it.1 omega are-file it.3 in
           absurd cc)
     all-tried t (some output) end so-far =
-        let right = so-far.0 output refl in
+        let right = so-far.1 output refl in
         (right.0, right.1, λ file are-file fits. absurd (unmoved file are-file fits),
           λ file others from_place lost are-file splice.
-            let it = its-try file others from_place lost are splice start in
-            inl (some-injective output file (so-far.1 it.0 file it.1 omega are-file it.3)))
+            let it = its-try file others from_place lost are splice in
+            inl (some-injective output file (so-far.2 it.0 file it.1 omega are-file it.3)))
 
     -- Two different files fit, so nobody can tell which one it was.
     pub several : (t : ℕ) (found : Option (List ℕ)) (one other : List ℕ)
         → IsFound first t stored found
         → found ≡ some other
         → other ≢ one
+        → 247 * (t / 18) ≤ length stored
         → AreBytes one
         → IsRepairable 223 32 one (tried t stored)
         → IsRestored stored none
-    several t found one other so-far is different are-one fits = (unmoved,
+    several t found one other so-far is different least are-one fits = (unmoved,
         λ file others from_place lost are-file splice.
           go file (List-discrete ℕ_discrete other file))
       where
         before : AreBytes other × Fits 223 32 other stored
-        before = so-far.0 other is
+        before = so-far.1 other is
 
         go : (file : List ℕ)
             → Dec (other ≡ file)
             → (it : List ℕ) × AreBytes it × (it ≢ file) × Fits 223 32 it stored
-        go file (yes same) =
-            (one, are-one, λ one-is. different (same ∙ sym one-is), tried-fits t one stored fits)
+        go file (yes same) = (one, are-one, λ one-is. different (same ∙ sym one-is),
+            tried-fits t one stored least (omega so-far.0) fits)
         go file (no not-same) = (other, before.0, not-same, before.1)

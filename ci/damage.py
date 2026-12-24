@@ -123,6 +123,23 @@ def main():
             damaged[place] = jello[place]
         assert run(restore, bytes(damaged)) == expected, "hello or jello"
 
+    # The front of `hello` and the end of `jello`, with a few bytes too many. From 5 on, both files fit once the length is
+    # set right, and nobody can tell which it was.
+    for more in range(9):
+        expected = (0, b"hello") if more < 5 else (2, b"")
+        assert run(restore, hello[:239] + jello[239 - more :]) == expected, "hello and jello"
+
+    # A protected file that is protected once more. If a byte is lost, the file inside must not come out, or count as a
+    # second one.
+    stored = heal.protect(hello)
+    for place in range(0, len(stored), 17):
+        assert run(restore, stored[:place] + stored[place + 1 :]) == (0, hello), "protected twice"
+
+    # With 222 zeros behind the file, its end is as far from the end of the last word as it can be.
+    for n in (222, 223, 224):
+        file = rng.randbytes(223 * (n - 1) - 4)
+        assert run(restore, splice(rng, heal.protect(file), 1, 0)) == (0, file), "many zeros at the end"
+
     # What the checksum is for. If a file has little but zeros, and more zeros than the limit are written over its end,
     # then its words are often near to others. Without the checksum, about half of these files come back wrong.
     refused = 0

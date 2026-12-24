@@ -28,23 +28,23 @@ One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is 
 
 ## Reading after bytes were lost or added
 
-Then all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The programs of release 0.1.0 don't do this yet.
+If bytes were lost or added, all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The programs of release 0.1.0 don't do this yet.
 
-1. Try each `n` from the length divided by 263 to the length divided by 247, both rounded down, but start at 1 at least. Leave out the `n` with which the length is `255 * n` already.
+1. Try each `n` from the length divided by 263, rounded up, to the length divided by 247, rounded down. Leave out the `n` with which the length is `255 * n` already.
 2. With each of them, try the 18 places `0`, `15 * n`, `30 * n` and so on up to `255 * n`.
-3. If bytes are missing, put zeros for them behind as many bytes as the place says, or at the end if there aren't that many. If there are too many bytes, leave out those that are too many right behind the place. Now there are `255 * n` bytes.
-4. Go on with steps 2 to 5 above.
-5. If one file comes out of all these tries, or the same one several times, that is the file. Refuse if there is none, or if there are two different ones.
+3. Keep as many bytes from the front as the place says: for `15 * n`, those from 0 to `15 * n - 1`. Right behind them, put in as many zeros as bytes are missing, or leave out as many bytes as there are too many. If there aren't that many bytes, the zeros go to the end. Now there are `255 * n` bytes.
+4. Go on with steps 2 to 5 of reading. If they refuse, only this try has failed.
+5. If only one file has come out in the end, from one try or from several, that is the file. Refuse if there is none, or if there are two different ones.
 
-This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place. For one of the 18 places is at most 8 rows of `n` bytes away. Then the wrong bytes are again one run of up to `16 * n`.
+This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place, unless by chance another file comes out too. One of the 18 places is always at most 8 rows of `n` bytes away from the damage. With that one, the wrong bytes are again one run of up to `16 * n`.
 
-Most tries fail at the first word. It is quickest to look at the last words first: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them.
+Most tries fail at the first word. It is quickest to look at the last words first: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them. After that, look at a few words from all over the file.
 
 ## When a wrong file comes out
 
-If a word has more than 16 wrong bytes, step 2 almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times. After bytes were lost or added, there can be a few such files to check, since there are several places to try.
+If a word has more than 16 wrong bytes, step 2 of reading almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times. After bytes were lost or added, there can be a few such files to check, since there are several places to try.
 
-It can't help if at most 16 bytes of each word differ from another protected file of the same length. That can happen when a new version was only partly written over an older one. Then the older one is the file that fits, and its checksum is right. The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows both.
+The checksum can't help if at most 16 bytes of each word differ from another protected file of the same length. That can happen when a new version was only partly written over an older one. Then the older one is the file that fits, and its checksum is right. It doesn't show either that someone changed the file on purpose. A hash of the original shows both.
 
 ## Test values
 

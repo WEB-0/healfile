@@ -59,7 +59,7 @@ is_lost = record { looks = λ _. Unit {0}; looks-measure = λ now. now.n - now.w
 
 abbrev pub moved : given.moved-given
 moved = record {
-  tries = λ now. IsFound (length now.stored.now / 263 * 18) now.next now.stored.now now.found;
+  tries = λ now. IsFound ((length now.stored.now + 262) / 263 * 18) now.next now.stored.now now.found;
   tries-measure = λ now. now.end - now.next;
 }
 

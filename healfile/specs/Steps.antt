@@ -68,7 +68,8 @@ tried t stored = realigned (255 * (t / 18)) (t % 18 * 15 * (t / 18)) stored
 -- What the tries from `first` on have found before try `t`: the one file that fits any of them, if there is one.
 abbrev pub IsFound : (first t : ℕ) (stored : List ℕ) → Option (List ℕ) → Type 0
 IsFound first t stored found =
-    ((file : List ℕ) → found ≡ some file → AreBytes file × Fits 223 32 file stored)
+    (first ≤ t)
+    × ((file : List ℕ) → found ≡ some file → AreBytes file × Fits 223 32 file stored)
     × ((before : ℕ) (file : List ℕ)
         → first ≤ before
         → before < t

@@ -29,8 +29,9 @@ const MOST: usize = 263;
 const PLACES: usize = 18;
 const STEP: usize = 15;
 
-/// How many words, spread over all of them, are looked at before the rest.
+/// Before it mends all words, a try looks at 64 that are spread over them, and then at every 100th.
 const LOOKS: usize = 64;
+const APART: usize = 100;
 
 /// The file, and after it its checksum and the bytes that repair it.
 pub fn protect(file: &[u8]) -> Vec<u8>
@@ -92,7 +93,7 @@ fn moved(stored: &[u8]) -> Option<Vec<u8>>
     ensures { format.IsRestored stored.now result }
 {
     let mut found = None;
-    let mut next = stored.len() / MOST * PLACES;
+    let mut next = (stored.len() + MOST - 1) / MOST * PLACES;
     let end = (stored.len() / LEAST + 1) * PLACES;
     'tries: while next < end {
         let now = next;
@@ -247,7 +248,10 @@ fn mended(stored: &[u8], n: usize, front: usize) -> Option<Vec<Vec<u8>>>
     }
     ensures lost { result ≡ None → steps.IsLost n (format.realigned (255 * n) front stored.now) }
 {
-    if is_lost(stored, n, front) {
+    if is_lost(stored, n, front, n / LOOKS + 1) {
+        return None;
+    }
+    if is_lost(stored, n, front, APART) {
         return None;
     }
     let mut words = Vec::with_capacity(n);
@@ -261,14 +265,15 @@ fn mended(stored: &[u8], n: usize, front: usize) -> Option<Vec<Vec<u8>>>
     Some(words)
 }
 
-/// If this says yes, some word has no valid one nearby. It only looks at a few that are spread over all of them.
+/// If this says yes, some word has no valid one nearby. It only looks at one of every `step` words.
 ///
 /// In a file of little but ones, a try can find many valid words before the first other one. This ends it soon.
-fn is_lost(stored: &[u8], n: usize, front: usize) -> bool
-    requires { 247 * n ≤ length stored.now }
+fn is_lost(stored: &[u8], n: usize, front: usize, step: usize) -> bool
+    requires few { 247 * n ≤ length stored.now }
+    requires onward { 0 < step }
+    requires near { step ≤ n + 100 }
     ensures { result ≡ true → steps.IsLost n (format.realigned (255 * n) front stored.now) }
 {
-    let step = n / LOOKS + 1;
     let mut which = 0;
     'looks: while which < n {
         let Some(_) = nearest(torn_word(stored, n, front, which)) else {
