@@ -69,7 +69,7 @@ async function drop (page, name, bytes) {
   await page.dispatchEvent('main', 'drop', { dataTransfer })
 }
 
-// Drags with the mouse, faster than the page can follow. The numbers are parts of the width.
+// Drags with the mouse, faster than the page can follow. The numbers are parts of the width, which this returns.
 async function drag (page, what, from, to) {
   await page.locator(what).scrollIntoViewIfNeeded()
   const { x, y, width, height } = await page.locator(what).boundingBox()
@@ -78,6 +78,7 @@ async function drag (page, what, from, to) {
   await page.mouse.move(x + to * width, y + height / 2, { steps: 25 })
   await page.mouse.up()
   await done(page)
+  return width
 }
 
 // Takes the damaged copy that the page offers. All that the page says and shows about it has to be true. (Chromium ignores a
@@ -164,8 +165,8 @@ await Promise.all([
       new MutationObserver(() => changes.push(performance.now())).observe(document.querySelector('#damaged'), { childList: true })
     })
     for (const [from, to] of [[.5, .8], [.8, .4], [.4, .9], [.9, .5]]) {
-      await drag(page, '#amount', from, to)
-      assert(Math.abs(await value('amount') / 10 - to) < .05)
+      const width = await drag(page, '#amount', from, to), thumb = 44
+      assert(Math.abs(await value('amount') / 10 - (to * width - thumb / 2) / (width - thumb)) < .02)
       await check(page, earth)
     }
     const share = await value('amount') / 100, stretch = async () => await value('place') / 100 * (1 - share)
