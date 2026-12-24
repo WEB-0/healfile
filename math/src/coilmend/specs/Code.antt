@@ -1,0 +1,61 @@
+-- Reed-Solomon codes over the field of 256 elements, with the powers of 2 from 1 on as their roots.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌<◌
+from Rattle.coilmend.specs.Field use power, times
+from native.Bool use eqb
+from native.List use length, replicate
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- Bytes are the coefficients of a polynomial, the highest first. This is its value at `x`, by Horner's rule.
+abbrev pub value_from : (above : ℕ) → List ℕ → (x : ℕ) → ℕ
+value_from above [] _ = above
+value_from above (byte ∷ rest) x = value_from (bit_xor (times above x) byte) rest x
+
+abbrev pub value : List ℕ → (x : ℕ) → ℕ
+value = value_from 0
+
+-- What makes a word valid: as many powers of 2 are roots of it as it has bytes for checking.
+abbrev pub IsCodeword : (count : ℕ) → List ℕ → Type 0
+IsCodeword count word = (i : ℕ) → i < count → value word (power i) ≡ 0
+
+abbrev pub is_codeword : (count : ℕ) → List ℕ → Bool
+is_codeword zero _ = true
+is_codeword (suc count) word = is_codeword count word && eqb (value word (power count)) 0
+
+-- The rest says which bytes those are.
+
+-- Of two lists of the same length.
+abbrev pub add : List ℕ → List ℕ → List ℕ
+add [] _ = []
+add (_ ∷ _) [] = []
+add (a ∷ left) (b ∷ right) = bit_xor a b ∷ add left right
+
+abbrev pub scale : (by : ℕ) → List ℕ → List ℕ
+scale _ [] = []
+scale by (byte ∷ rest) = times by byte ∷ scale by rest
+
+-- Times x + root. The highest coefficient is 1, and left out.
+abbrev pub grow : (root : ℕ) → List ℕ → List ℕ
+grow root generator = add (generator ++ [ 0 ]) (scale root (1 ∷ generator))
+
+abbrev pub generator : (count : ℕ) → List ℕ
+generator zero = []
+generator (suc count) = grow (power count) (generator count)
+
+-- What is left of `state` times x, plus `byte` times x ^ length generator, after that is divided by the generator.
+abbrev pub step : (generator state : List ℕ) (byte : ℕ) → List ℕ
+step _ [] _ = []
+step generator (first ∷ rest) byte = add (rest ++ [ 0 ]) (scale (bit_xor byte first) generator)
+
+abbrev pub remainder_from : (generator state message : List ℕ) → List ℕ
+remainder_from _ state [] = state
+remainder_from generator state (byte ∷ rest) =
+    remainder_from generator (step generator state byte) rest
+
+abbrev pub remainder : (generator message : List ℕ) → List ℕ
+remainder generator = remainder_from generator (replicate (length generator) 0)
+
+abbrev pub parity : (count : ℕ) (message : List ℕ) → List ℕ
+parity count = remainder (generator count)

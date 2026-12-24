@@ -1,0 +1,131 @@
+-- Words with wrong bytes whose places aren't known, and the codeword that is near.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use IsCodeword, value
+from Rattle.coilmend.specs.Field use power, times
+from Rattle.coilmend.specs.Gaps use fill, gaps_of, weight
+from native.Bool use eqb
+from native.List use drop, length, replicate
+from std.Bool use cond
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- In how many places two words of the same length differ.
+abbrev pub differences : List ℕ → List ℕ → ℕ
+differences [] _ = 0
+differences (_ ∷ _) [] = 0
+differences (a ∷ left) (b ∷ right) = cond (eqb a b) 0 1 + differences left right
+
+-- A codeword that differs from the word in at most half as many places as it has bytes for checking.
+abbrev pub IsNear : (count : ℕ) (word near : List ℕ) → Type 0
+IsNear count word near =
+    AreBytes near
+    × (length near ≡ length word)
+    × (differences word near * 2 ≤ count)
+    × IsCodeword count near
+
+-- The rest says how `mend` finds it. No contract of a public function needs it.
+
+-- The values at the roots, which are all 0 for a codeword.
+abbrev pub values : (count from : ℕ) → List ℕ → List ℕ
+values zero _ _ = []
+values (suc count) from word = value word (power from) ∷ values count (suc from) word
+
+abbrev pub dot : (row vector : List ℕ) → ℕ
+dot [] _ = 0
+dot (_ ∷ _) [] = 0
+dot (a ∷ row) (b ∷ vector) = bit_xor (times a b) (dot row vector)
+
+abbrev pub head : List ℕ → ℕ
+head [] = 0
+head (byte ∷ _) = byte
+
+-- The sum of `a` times one vector and `b` times another, which may be shorter.
+abbrev pub combine : (a : ℕ) → List ℕ → (b : ℕ) → List ℕ → List ℕ
+combine _ [] _ _ = []
+combine a (byte ∷ vector) b shorter =
+    bit_xor (times a byte) (times b (head shorter)) ∷ combine a vector b (drop 1 shorter)
+
+-- Gives up one vector, so that the row times each of the others is 0.
+abbrev pub cut : (row : List ℕ) → List (List ℕ) → List (List ℕ)
+cut _ [] = []
+cut row (vector ∷ rest) =
+    cond (eqb (dot row vector) 0) (vector ∷ cut row rest)
+      (map (λ other. combine (dot row vector) other (dot row other) vector) rest)
+
+-- The same for a row, the row without its first number, and so on.
+abbrev pub cuts : (count : ℕ) (row : List ℕ) → List (List ℕ) → List (List ℕ)
+cuts zero _ vectors = vectors
+cuts (suc count) row vectors = cuts count (drop 1 row) (cut row vectors)
+
+-- 1, then 0 and 1, then 0, 0 and 1, and so on.
+abbrev pub units : (count zeros : ℕ) → List (List ℕ)
+units zero _ = []
+units (suc count) zeros = (replicate zeros 0 ++ [ 1 ]) ∷ units count (suc zeros)
+
+abbrev pub leading : List (List ℕ) → List ℕ
+leading [] = []
+leading (vector ∷ _) = vector
+
+-- The coefficients of a polynomial that is 0 at each wrong place, the lowest first.
+abbrev pub locator : (count : ℕ) (word : List ℕ) → List ℕ
+locator count word = leading (cuts (count / 2) (values count 0 word) (units (count / 2 + 1) 0))
+
+-- Its value at `x`.
+abbrev pub evaluate : List ℕ → (x : ℕ) → ℕ
+evaluate [] _ = 0
+evaluate (coefficient ∷ rest) x = bit_xor coefficient (times (evaluate rest x) x)
+
+-- The word without the bytes where the polynomial is 0.
+abbrev pub torn : (polynomial : List ℕ) → List ℕ → List (Option ℕ)
+torn _ [] = []
+torn polynomial (byte ∷ rest) =
+    cond (eqb (evaluate polynomial (power (length rest))) 0) none (some byte) ∷ torn polynomial rest
+
+abbrev pub mend : (count : ℕ) → List ℕ → Option (List ℕ)
+mend count word = fill count (torn (locator count word) word)
+
+-- ---- Bytes wrong and bytes missing in the same word
+
+-- The bytes that are there are bytes.
+abbrev pub ArePresent : List (Option ℕ) → Type 0
+ArePresent [] = Unit {0}
+ArePresent (none ∷ rest) = ArePresent rest
+ArePresent (some byte ∷ rest) = (byte < 256) × ArePresent rest
+
+-- In how many places the bytes that are there differ from the other word.
+abbrev pub misses : List (Option ℕ) → List ℕ → ℕ
+misses [] _ = 0
+misses (_ ∷ _) [] = 0
+misses (none ∷ torn) (_ ∷ word) = misses torn word
+misses (some a ∷ torn) (b ∷ word) = cond (eqb a b) 0 1 + misses torn word
+
+-- A codeword as long as the word, which differs from it in few of the bytes that are there. Each of those costs two
+-- bytes of parity, and each byte that is missing costs one.
+abbrev pub IsNearTorn : (count : ℕ) (torn : List (Option ℕ)) (near : List ℕ) → Type 0
+IsNearTorn count torn near =
+    AreBytes near
+    × (length near ≡ length torn)
+    × (misses torn near * 2 + length (gaps_of torn) ≤ count)
+    × IsCodeword count near
+
+-- Each byte that is there times a factor that is 0 at every gap, and 0 for each gap. Its values at the roots are the
+-- values of the wrong bytes, with a root less for each gap.
+abbrev pub weighed : (gaps : List ℕ) → List (Option ℕ) → List ℕ
+weighed _ [] = []
+weighed gaps (none ∷ rest) = 0 ∷ weighed gaps rest
+weighed gaps (some byte ∷ rest) =
+    times (weight gaps 0 (power (length rest))) byte ∷ weighed gaps rest
+
+-- Also no byte where the polynomial is 0.
+abbrev pub torn_more : (polynomial : List ℕ) → List (Option ℕ) → List (Option ℕ)
+torn_more _ [] = []
+torn_more polynomial (byte ∷ rest) =
+    cond (eqb (evaluate polynomial (power (length rest))) 0) none byte ∷ torn_more polynomial rest
+
+abbrev pub mend_torn : (count : ℕ) → List (Option ℕ) → Option (List ℕ)
+mend_torn count torn =
+    fill count
+      (torn_more (locator (count - length (gaps_of torn)) (weighed (gaps_of torn) torn)) torn)

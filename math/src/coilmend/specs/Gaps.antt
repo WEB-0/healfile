@@ -1,0 +1,54 @@
+-- Words with bytes missing, and how a code gives them back.
+
+from Prim.Native.Nat use bit_xor, ℕ
+from Rattle.coilmend.specs.Code use is_codeword
+from Rattle.coilmend.specs.Field use inverse, power, times
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use cond, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- Whether a word has the same bytes wherever they aren't missing.
+abbrev pub Fits : List (Option ℕ) → List ℕ → Type 0
+Fits [] [] = Unit {0}
+Fits [] (_ ∷ _) = ⊥
+Fits (_ ∷ _) [] = ⊥
+Fits (none ∷ torn) (_ ∷ word) = Fits torn word
+Fits (some byte ∷ torn) (other ∷ word) = (byte ≡ other) × Fits torn word
+
+-- A gap is known by the power of 2 for its place, where the last place has the first power.
+abbrev pub gaps_of : List (Option ℕ) → List ℕ
+gaps_of [] = []
+gaps_of (none ∷ rest) = gaps_of rest ++ [ power (length rest) ]
+gaps_of (some _ ∷ rest) = gaps_of rest
+
+-- A factor for each place that is 0 at every gap but the one that is skipped.
+abbrev pub weight : (gaps : List ℕ) (skipped at : ℕ) → ℕ
+weight [] _ _ = 1
+weight (place ∷ rest) skipped at =
+    times (cond (eqb place skipped) 1 (bit_xor at place)) (weight rest skipped at)
+
+abbrev pub total : (gaps : List ℕ) (skipped : ℕ) → List (Option ℕ) → ℕ
+total _ _ [] = 0
+total gaps skipped (none ∷ rest) = total gaps skipped rest
+total gaps skipped (some byte ∷ rest) =
+    bit_xor (total gaps skipped rest) (times byte (weight gaps skipped (power (length rest))))
+
+-- The missing byte there. In a codeword the bytes times their factors add up to 0.
+abbrev pub missing : (torn : List (Option ℕ)) (gaps : List ℕ) (place : ℕ) → ℕ
+missing torn gaps place = times (total gaps place torn) (inverse (weight gaps place place))
+
+abbrev pub filled : (torn : List (Option ℕ)) (gaps : List ℕ) → List (Option ℕ) → List ℕ
+filled _ _ [] = []
+filled torn gaps (none ∷ rest) = missing torn gaps (power (length rest)) ∷ filled torn gaps rest
+filled torn gaps (some byte ∷ rest) = byte ∷ filled torn gaps rest
+
+abbrev pub if_codeword : (count : ℕ) → List ℕ → Option (List ℕ)
+if_codeword count word = cond (is_codeword count word) (some word) none
+
+abbrev pub fill : (count : ℕ) → List (Option ℕ) → Option (List ℕ)
+fill count torn =
+    cond (ltb 255 (length torn) || ltb count (length (gaps_of torn))) none
+      (if_codeword count (filled torn (gaps_of torn) torn))

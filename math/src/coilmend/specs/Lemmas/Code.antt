@@ -1,0 +1,295 @@
+-- What `parity` gives makes a codeword: every root of the generator is one of the message with its parity.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌<◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use
+    IsCodeword, add, generator, grow, is_codeword, parity, remainder_from, scale, step, value_from
+from Rattle.coilmend.specs.Field use power, times
+from Rattle.coilmend.specs.Lemmas.Field use
+    power-small, sum-small, swap, times-add-left, times-add-right, times-one, times-small,
+    times-zero, times_assoc, times_comm, zero-times
+from native.Bits use bit_xor-zero, bit_xor_self
+from native.List use length, length-append, length-replicate, replicate
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Everything stays a byte.
+
+pub append-bytes : (left right : List ℕ) → AreBytes left → AreBytes right → AreBytes (left ++ right)
+append-bytes [] right _ are = are
+append-bytes (byte ∷ left) right are are-right = (are.0, append-bytes left right are.1 are-right)
+
+pub add-bytes : (left right : List ℕ) → AreBytes left → AreBytes right → AreBytes (add left right)
+add-bytes [] right _ _ = record {}
+add-bytes (a ∷ left) [] _ _ = record {}
+add-bytes (a ∷ left) (b ∷ right) are are-right =
+    (sum-small a b are.0 are-right.0, add-bytes left right are.1 are-right.1)
+
+pub scale-bytes : (by : ℕ) (list : List ℕ) → by < 256 → AreBytes list → AreBytes (scale by list)
+scale-bytes by [] _ _ = record {}
+scale-bytes by (byte ∷ rest) small are =
+    (times-small by byte small are.0, scale-bytes by rest small are.1)
+
+pub zeros-bytes : (n : ℕ) → AreBytes (replicate n 0)
+unfolding replicate
+zeros-bytes zero = record {}
+zeros-bytes (suc n) = (omega, zeros-bytes n)
+
+pub grow-bytes : (root : ℕ) (list : List ℕ) → root < 256 → AreBytes list → AreBytes (grow root list)
+grow-bytes root list small are =
+    add-bytes (list ++ [ 0 ]) (scale root (1 ∷ list))
+      (append-bytes list [ 0 ] are (omega, record {}))
+      (scale-bytes root (1 ∷ list) small (omega, are))
+
+pub generator-bytes : (count : ℕ) → AreBytes (generator count)
+generator-bytes zero = record {}
+generator-bytes (suc count) =
+    grow-bytes (power count) (generator count) (power-small count) (generator-bytes count)
+
+pub step-bytes : (divisor state : List ℕ) (byte : ℕ)
+    → AreBytes divisor
+    → AreBytes state
+    → byte < 256
+    → AreBytes (step divisor state byte)
+step-bytes divisor [] byte _ _ _ = record {}
+step-bytes divisor (first ∷ rest) byte are are-state small =
+    add-bytes (rest ++ [ 0 ]) (scale (bit_xor byte first) divisor)
+      (append-bytes rest [ 0 ] are-state.1 (omega, record {}))
+      (scale-bytes (bit_xor byte first) divisor (sum-small byte first small are-state.0) are)
+
+remainder_from-bytes : (divisor state message : List ℕ)
+    → AreBytes divisor
+    → AreBytes state
+    → AreBytes message
+    → AreBytes (remainder_from divisor state message)
+remainder_from-bytes divisor state [] _ are-state _ = are-state
+remainder_from-bytes divisor state (byte ∷ rest) are are-state are-message =
+    remainder_from-bytes divisor (step divisor state byte) rest are
+      (step-bytes divisor state byte are are-state are-message.0) are-message.1
+
+pub parity-bytes :
+    (count : ℕ) (message : List ℕ) → AreBytes message → AreBytes (parity count message)
+parity-bytes count message =
+    remainder_from-bytes (generator count) (replicate (length (generator count)) 0) message
+      (generator-bytes count) (zeros-bytes (length (generator count)))
+
+-- And the lengths are right.
+
+pub length-add :
+    (left right : List ℕ) → length left ≡ length right → length (add left right) ≡ length left
+length-add [] right _ = refl
+length-add (a ∷ left) [] same = absurd omega
+length-add (a ∷ left) (b ∷ right) same = omega (length-add left right omega)
+
+pub length-scale : (by : ℕ) (list : List ℕ) → length (scale by list) ≡ length list
+length-scale by [] = refl
+length-scale by (byte ∷ rest) = omega (length-scale by rest)
+
+pub length-grow : (root : ℕ) (list : List ℕ) → length (grow root list) ≡ suc (length list)
+length-grow root list =
+    let longer = length-append list [ 0 ] in
+    let scaled = length-scale root (1 ∷ list) in
+    omega (length-add (list ++ [ 0 ]) (scale root (1 ∷ list)) omega, longer)
+
+pub length-generator : (count : ℕ) → length (generator count) ≡ count
+length-generator zero = refl
+length-generator (suc count) =
+    omega (length-grow (power count) (generator count), length-generator count)
+
+pub length-step : (divisor state : List ℕ) (byte : ℕ)
+    → length state ≡ length divisor
+    → length (step divisor state byte) ≡ length divisor
+length-step divisor [] byte same = same
+length-step divisor (first ∷ rest) byte same =
+    let longer = length-append rest [ 0 ] in
+    let scaled = length-scale (bit_xor byte first) divisor in
+    omega (length-add (rest ++ [ 0 ]) (scale (bit_xor byte first) divisor) omega, longer)
+
+pub length-remainder_from : (divisor state message : List ℕ)
+    → length state ≡ length divisor
+    → length (remainder_from divisor state message) ≡ length divisor
+length-remainder_from divisor state [] same = same
+length-remainder_from divisor state (byte ∷ rest) same =
+    length-remainder_from divisor (step divisor state byte) rest
+      (length-step divisor state byte same)
+
+pub length-parity : (count : ℕ) (message : List ℕ) → length (parity count message) ≡ count
+length-parity count message =
+    length-remainder_from (generator count) (replicate (length (generator count)) 0) message
+      (length-replicate (length (generator count)) 0)
+    ∙ length-generator count
+
+-- The value of a polynomial goes along with sums and products.
+
+pub value-add : (s t : ℕ) (left right : List ℕ) (x : ℕ)
+    → s < 256
+    → t < 256
+    → x < 256
+    → AreBytes left
+    → AreBytes right
+    → length left ≡ length right
+    → value_from (bit_xor s t) (add left right) x
+      ≡ bit_xor (value_from s left x) (value_from t right x)
+value-add s t [] [] x _ _ _ _ _ _ = refl
+value-add s t [] (b ∷ right) x _ _ _ _ _ same = absurd omega
+value-add s t (a ∷ left) [] x _ _ _ _ _ same = absurd omega
+value-add s t (a ∷ left) (b ∷ right) x small-s small-t small-x are are-right same =
+    let rest =
+      value-add (bit_xor (times s x) a) (bit_xor (times t x) b) left right x
+        (sum-small (times s x) a (times-small s x small-s small-x) are.0)
+        (sum-small (times t x) b (times-small t x small-t small-x) are-right.0) small-x are.1
+        are-right.1 omega in
+    grind only (rest, times-add-left s t x small-s small-t, swap (times s x) (times t x) a b)
+
+pub value-scale : (by s : ℕ) (list : List ℕ) (x : ℕ)
+    → by < 256
+    → s < 256
+    → x < 256
+    → AreBytes list
+    → value_from (times by s) (scale by list) x ≡ times by (value_from s list x)
+value-scale by s [] x _ _ _ _ = refl
+value-scale by s (byte ∷ rest) x small-by small-s small-x are =
+    let small = times-small s x small-s small-x in
+    let next =
+      value-scale by (bit_xor (times s x) byte) rest x small-by
+        (sum-small (times s x) byte small are.0) small-x are.1 in
+    grind only (next, times_assoc by s x small-by small-s,
+      times-add-right by (times s x) byte small-by small are.0)
+
+pub value-append : (s : ℕ) (left right : List ℕ) (x : ℕ)
+    → value_from s (left ++ right) x ≡ value_from (value_from s left x) right x
+value-append s [] right x = refl
+value-append s (byte ∷ left) right x = value-append (bit_xor (times s x) byte) left right x
+
+pub value-append-zero :
+    (s : ℕ) (list : List ℕ) (x : ℕ) → value_from s (list ++ [ 0 ]) x ≡ times (value_from s list x) x
+value-append-zero s list x =
+    value-append s list [ 0 ] x ∙ bit_xor-zero (times (value_from s list x) x)
+
+pub value-small :
+    (s : ℕ) (list : List ℕ) (x : ℕ) → s < 256 → x < 256 → AreBytes list → value_from s list x < 256
+value-small s [] x small _ _ = small
+value-small s (byte ∷ rest) x small small-x are =
+    value-small (bit_xor (times s x) byte) rest x
+      (sum-small (times s x) byte (times-small s x small small-x) are.0) small-x are.1
+
+value-zeros : (n x : ℕ) → x < 256 → value_from 0 (replicate n 0) x ≡ 0
+unfolding replicate
+value-zeros zero x _ = refl
+value-zeros (suc n) x small = grind (zero-times x small, value-zeros n x small)
+
+-- Growing multiplies by x + root.
+pub value-grow : (root : ℕ) (list : List ℕ) (x : ℕ)
+    → root < 256
+    → x < 256
+    → AreBytes list
+    → value_from 1 (grow root list) x ≡ times (bit_xor x root) (value_from 1 list x)
+value-grow root list x small-root small-x are =
+    let sum =
+      value-add 1 0 (list ++ [ 0 ]) (scale root (1 ∷ list)) x omega omega small-x
+        (append-bytes list [ 0 ] are (omega, record {}))
+        (scale-bytes root (1 ∷ list) small-root (omega, are))
+        (omega (length-append list [ 0 ], length-scale root (1 ∷ list))) in
+    let left = value-append-zero 1 list x in
+    let right = value-scale root 0 (1 ∷ list) x small-root omega small-x (omega, are) in
+    let start : value_from 0 (1 ∷ list) x ≡ value_from 1 list x =
+      ap (λ above. value_from (bit_xor above 1) list x) (zero-times x small-x) in
+    let small = value-small 1 list x omega small-x are in
+    grind only (sum, left, right, start, times-zero root,
+      times-add-left x root (value_from 1 list x) small-x small-root,
+      times_comm (value_from 1 list x) x small small-x)
+
+pub last-or-before : {Goal : Type 0} (i n : ℕ) → i < suc n → (i ≡ n → Goal) → (i < n → Goal) → Goal
+last-or-before zero zero _ last _ = last refl
+last-or-before zero (suc n) _ _ before = before omega
+last-or-before (suc i) zero small _ _ = absurd omega
+last-or-before (suc i) (suc n) small last before =
+    last-or-before i n omega (λ same. last (ap suc same)) λ less. before omega
+
+pub root-of-generator : (count i : ℕ) → i < count → value_from 1 (generator count) (power i) ≡ 0
+root-of-generator zero i small = absurd omega
+root-of-generator (suc count) i small =
+    let there = value_from 1 (generator count) (power i) in
+    let grown =
+      value-grow (power count) (generator count) (power i) (power-small count) (power-small i)
+        (generator-bytes count) in
+    let small-there =
+      value-small 1 (generator count) (power i) omega (power-small i) (generator-bytes count) in
+    grown
+    ∙ last-or-before i count small
+        (λ same.
+          ap (λ j. times (bit_xor (power i) (power j)) there) (sym same)
+          ∙ ap (λ sum. times sum there) (bit_xor_self (power i))
+          ∙ zero-times there small-there)
+        λ less.
+          ap (times (bit_xor (power i) (power count))) (root-of-generator count i less)
+          ∙ times-zero (bit_xor (power i) (power count))
+
+-- Adding the same to both leaves the sum as it is.
+cancel : (a b c : ℕ) → bit_xor (bit_xor a c) (bit_xor b c) ≡ bit_xor a b
+cancel a b c =
+    swap a c b c ∙ ap (bit_xor (bit_xor a b)) (bit_xor_self c) ∙ bit_xor-zero (bit_xor a b)
+
+-- One step keeps every root of the generator a root of all that was read, with the state after it.
+pub step-keeps : (divisor state : List ℕ) (s byte x : ℕ)
+    → AreBytes divisor
+    → AreBytes state
+    → s < 256
+    → byte < 256
+    → x < 256
+    → length state ≡ length divisor
+    → value_from 1 divisor x ≡ 0
+    → value_from s state x ≡ 0
+    → value_from (bit_xor (times s x) byte) (step divisor state byte) x ≡ 0
+step-keeps [] [] s byte x are are-state small small-byte small-x same root holds = absurd omega
+step-keeps (_ ∷ _) [] s byte x are are-state small small-byte small-x same root holds = absurd omega
+step-keeps divisor (first ∷ rest) s byte x are are-state small small-byte small-x same root holds =
+    let factor = bit_xor byte first in
+    let above = bit_xor (times s x) first in
+    let small-factor = sum-small byte first small-byte are-state.0 in
+    let small-above = sum-small (times s x) first (times-small s x small small-x) are-state.0 in
+    let sum =
+      value-add above factor (rest ++ [ 0 ]) (scale factor divisor) x small-above small-factor
+        small-x (append-bytes rest [ 0 ] are-state.1 (omega, record {}))
+        (scale-bytes factor divisor small-factor are)
+        (omega (length-append rest [ 0 ], length-scale factor divisor)) in
+    let left = value-append-zero above rest x in
+    let right = value-scale factor 1 divisor x small-factor omega small-x are in
+    let start : bit_xor above factor ≡ bit_xor (times s x) byte = cancel (times s x) byte first in
+    grind only (sum, left, right, start, holds, root, times-one factor small-factor,
+      times-zero factor, zero-times x small-x)
+
+pub remainder-keeps : (divisor state message : List ℕ) (s x : ℕ)
+    → AreBytes divisor
+    → AreBytes state
+    → AreBytes message
+    → s < 256
+    → x < 256
+    → length state ≡ length divisor
+    → value_from 1 divisor x ≡ 0
+    → value_from s state x ≡ 0
+    → value_from s (message ++ remainder_from divisor state message) x ≡ 0
+remainder-keeps divisor state [] s x _ _ _ _ _ _ _ holds = holds
+remainder-keeps divisor state (byte ∷ rest) s x are are-state are-message small small-x same root
+      holds =
+    remainder-keeps divisor (step divisor state byte) rest (bit_xor (times s x) byte) x are
+      (step-bytes divisor state byte are are-state are-message.0) are-message.1
+      (sum-small (times s x) byte (times-small s x small small-x) are-message.0) small-x
+      (length-step divisor state byte same) root
+      (step-keeps divisor state s byte x are are-state small are-message.0 small-x same root holds)
+
+pub parity-valid : (count : ℕ) (message : List ℕ)
+    → AreBytes message
+    → IsCodeword count (message ++ parity count message)
+parity-valid count message are i small =
+    remainder-keeps (generator count) (replicate (length (generator count)) 0) message 0 (power i)
+      (generator-bytes count) (zeros-bytes (length (generator count))) are omega (power-small i)
+      (length-replicate (length (generator count)) 0) (root-of-generator count i small)
+      (value-zeros (length (generator count)) (power i) (power-small i))
+
+pub true-of-codeword :
+    (count : ℕ) (word : List ℕ) → IsCodeword count word → is_codeword count word ≡ true
+true-of-codeword zero word _ = refl
+true-of-codeword (suc count) word valid =
+    grind only (valid count omega, true-of-codeword count word λ i small. valid i omega)

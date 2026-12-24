@@ -1,0 +1,117 @@
+-- A file that survives damage. What the tool writes, what it reads back, and the promise.
+-- A word is `size` bytes of the file and `checks` bytes for repair. The words lie side by side, one byte of each in turn.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use parity
+from Rattle.coilmend.specs.Mend use differences, mend
+from native.Bool use eqb
+from native.List use get_or, length, replicate
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- f 0, f 1, and so on.
+abbrev pub table : {A : Type 0} → (n : ℕ) → (ℕ → A) → List A
+table zero f = []
+table (suc n) f = f 0 ∷ table n (λ i. f (suc i))
+
+-- ---- What is written
+
+abbrev pub words : (size : ℕ) → List ℕ → ℕ
+words size file = length file / size + 1
+
+-- The file, a 1, and zeros, so that it fills the words.
+abbrev pub padded : (size : ℕ) → List ℕ → List ℕ
+padded size file = file ++ 1 ∷ replicate (size * words size file - length file - 1) 0
+
+-- Byte `place * n + which` of a file belongs to word `which` of n.
+abbrev pub column : (height n : ℕ) → List ℕ → (which : ℕ) → List ℕ
+column height n bytes which = table height (λ place. get_or bytes (place * n + which) 0)
+
+abbrev pub word : (size checks n : ℕ) → List ℕ → (which : ℕ) → List ℕ
+word size checks n body which = column size n body which ++ parity checks (column size n body which)
+
+abbrev pub protect : (size checks : ℕ) → List ℕ → List ℕ
+protect size checks file =
+    table ((size + checks) * words size file) (λ at.
+      get_or (word size checks (words size file) (padded size file) (at % words size file))
+        (at / words size file) 0)
+
+-- ---- What is read back
+
+-- All of them, or nothing.
+abbrev pub both : Option (List ℕ) → Option (List (List ℕ)) → Option (List (List ℕ))
+both (some a) (some rest) = some (a ∷ rest)
+both (some _) none = none
+both none _ = none
+
+abbrev pub all : (n : ℕ) → (ℕ → Option (List ℕ)) → Option (List (List ℕ))
+all zero f = some []
+all (suc n) f = both (f 0) (all n (λ i. f (suc i)))
+
+-- Seen from the end: only zeros so far, the file before the 1, or neither.
+pub data Seen : Type 0 where
+  only_zeros : Seen
+  ended : List ℕ → Seen
+  neither : Seen
+
+abbrev pub see : ℕ → Seen → Seen
+see byte (ended rest) = ended (byte ∷ rest)
+see byte only_zeros = cond (eqb byte 0) only_zeros (cond (eqb byte 1) (ended []) neither)
+see byte neither = neither
+
+abbrev pub seen : List ℕ → Seen
+seen [] = only_zeros
+seen (byte ∷ rest) = see byte (seen rest)
+
+abbrev pub if_ended : Seen → Option (List ℕ)
+if_ended (ended file) = some file
+if_ended only_zeros = none
+if_ended neither = none
+
+-- Without the zeros at the end and the 1 before them.
+abbrev pub unpad : List ℕ → Option (List ℕ)
+unpad list = if_ended (seen list)
+
+abbrev pub body_of : (size n : ℕ) → List (List ℕ) → List ℕ
+body_of size n parts = table (size * n) (λ at. get_or (get_or parts (at % n) []) (at / n) 0)
+
+abbrev pub file_of : (size n : ℕ) → Option (List (List ℕ)) → Option (List ℕ)
+file_of size n none = none
+file_of size n (some parts) = unpad (body_of size n parts)
+
+-- What is written for the file is as long as what was read.
+abbrev pub if_as_long : (size checks : ℕ) → List ℕ → Option (List ℕ) → Option (List ℕ)
+if_as_long size checks stored none = none
+if_as_long size checks stored (some file) =
+    cond (eqb (length stored) ((size + checks) * words size file)) (some file) none
+
+abbrev pub mended : (size checks n : ℕ) → List ℕ → (which : ℕ) → Option (List ℕ)
+mended size checks n stored which = mend checks (column (size + checks) n stored which)
+
+abbrev pub restore : (size checks : ℕ) → List ℕ → Option (List ℕ)
+restore size checks stored =
+    let n = length stored / (size + checks) in
+    if_as_long size checks stored (file_of size n (all n (mended size checks n stored)))
+
+-- ---- The promise
+
+-- `stored` is as long as what was written, and each word has at most half as many wrong bytes as bytes for repair.
+abbrev pub IsRepairable : (size checks : ℕ) (file stored : List ℕ) → Type 0
+IsRepairable size checks file stored =
+    AreBytes stored
+    × (length stored ≡ length (protect size checks file))
+    × ((which : ℕ) → which < words size file
+      → differences (column (size + checks) (words size file) stored which)
+        (column (size + checks) (words size file) (protect size checks file) which) * 2 ≤ checks)
+
+-- One run of bytes from `from` on is overwritten by anything. The rest is as it was written.
+abbrev pub IsOneRun : (size checks : ℕ) (file stored : List ℕ) (from_place : ℕ) → Type 0
+IsOneRun size checks file stored from_place =
+    AreBytes stored
+    × (length stored ≡ length (protect size checks file))
+    × ((at : ℕ) → (at < from_place) ⊎ (from_place + checks / 2 * words size file ≤ at)
+      → get_or stored at 0 ≡ get_or (protect size checks file) at 0)

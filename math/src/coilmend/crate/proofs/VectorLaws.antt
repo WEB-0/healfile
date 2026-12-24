@@ -1,0 +1,429 @@
+-- A row times each vector that is left after `cuts` is 0, and some vector is left that isn't 0.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Field use times
+from Rattle.coilmend.specs.Lemmas.Code use append-bytes, zeros-bytes
+from Rattle.coilmend.specs.Lemmas.Field use
+    sum-small, swap, times-add-right, times-not-zero, times-small, times-zero, times_assoc,
+    times_comm
+from Rattle.coilmend.specs.Mend use combine, cut, cuts, dot, head, leading, units
+from native.Bits use bit_xor-zero, bit_xor_self
+from native.Bool use eqb
+from native.List use drop, length, length-append, length-replicate, replicate
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The last number, or the one before the list if it is empty.
+abbrev pub last : (before : ℕ) → List ℕ → ℕ
+last before [] = before
+last _ (a ∷ rest) = last a rest
+
+pub last-small :
+    (before : ℕ) (list : List ℕ) → before < 256 → AreBytes list → last before list < 256
+last-small before [] small _ = small
+last-small before (a ∷ rest) _ are = last-small a rest are.0 are.1
+
+head-small : (list : List ℕ) → AreBytes list → head list < 256
+head-small [] _ = omega
+head-small (a ∷ rest) are = are.0
+
+tail-bytes : (list : List ℕ) → AreBytes list → AreBytes (drop 1 list)
+tail-bytes [] _ = record {}
+tail-bytes (a ∷ rest) are = are.1
+
+tail-length : (list : List ℕ) (most : ℕ) → length list ≤ suc most → length (drop 1 list) ≤ most
+tail-length [] most _ = omega
+tail-length (a ∷ rest) most short = omega only short
+
+-- ---- One sum of two vectors
+
+length-combine : (a : ℕ) (vector : List ℕ) (b : ℕ) (shorter : List ℕ)
+    → length (combine a vector b shorter) ≡ length vector
+length-combine a [] b shorter = refl
+length-combine a (x ∷ vector) b shorter = ap suc (length-combine a vector b (drop 1 shorter))
+
+combine-bytes : (a : ℕ) (vector : List ℕ) (b : ℕ) (shorter : List ℕ)
+    → a < 256
+    → b < 256
+    → AreBytes vector
+    → AreBytes shorter
+    → AreBytes (combine a vector b shorter)
+combine-bytes a [] b shorter _ _ _ _ = record {}
+combine-bytes a (x ∷ vector) b shorter small-a small-b are are-shorter =
+    (sum-small (times a x) (times b (head shorter)) (times-small a x small-a are.0)
+        (times-small b (head shorter) small-b (head-small shorter are-shorter)),
+      combine-bytes a vector b (drop 1 shorter) small-a small-b are.1
+        (tail-bytes shorter are-shorter))
+
+last-combine : (before a x : ℕ) (vector : List ℕ) (b : ℕ) (shorter : List ℕ)
+    → length shorter ≤ length vector
+    → last before (combine a (x ∷ vector) b shorter) ≡ times a (last before (x ∷ vector))
+last-combine before a x [] b [] _ =
+    ap (bit_xor (times a x)) (times-zero b) ∙ bit_xor-zero (times a x)
+last-combine before a x [] b (y ∷ shorter) short = absurd omega
+last-combine before a x (z ∷ vector) b shorter short =
+    last-combine (bit_xor (times a x) (times b (head shorter))) a z vector b (drop 1 shorter)
+      (tail-length shorter (length vector) short)
+
+pub dot-small : (row vector : List ℕ) → AreBytes row → AreBytes vector → dot row vector < 256
+dot-small [] vector _ _ = omega
+dot-small (a ∷ row) [] _ _ = omega
+dot-small (a ∷ row) (b ∷ vector) are are-vector =
+    sum-small (times a b) (dot row vector) (times-small a b are.0 are-vector.0)
+      (dot-small row vector are.1 are-vector.1)
+
+dot-nothing : (row : List ℕ) → dot row [] ≡ 0
+dot-nothing [] = refl
+dot-nothing (a ∷ row) = refl
+
+dot-first : (a : ℕ) (row vector : List ℕ)
+    → dot (a ∷ row) vector ≡ bit_xor (times a (head vector)) (dot row (drop 1 vector))
+dot-first a row [] =
+    sym (ap (λ it. bit_xor it (dot row [])) (times-zero a) ∙ ap (bit_xor 0) (dot-nothing row))
+dot-first a row (b ∷ vector) = refl
+
+turn : (c a x : ℕ) → c < 256 → a < 256 → times c (times a x) ≡ times a (times c x)
+turn c a x small-c small-a =
+    sym (times_assoc c a x small-c small-a)
+    ∙ ap (λ it. times it x) (times_comm c a small-c small-a)
+    ∙ times_assoc a c x small-a small-c
+
+dot-combine : (row : List ℕ) (a : ℕ) (vector : List ℕ) (b : ℕ) (shorter : List ℕ)
+    → a < 256
+    → b < 256
+    → AreBytes row
+    → AreBytes vector
+    → AreBytes shorter
+    → length shorter ≤ length vector
+    → dot row (combine a vector b shorter)
+      ≡ bit_xor (times a (dot row vector)) (times b (dot row shorter))
+dot-combine [] a vector b shorter _ _ _ _ _ _ =
+    sym (ap (λ it. bit_xor it (times b 0)) (times-zero a) ∙ ap (bit_xor 0) (times-zero b))
+dot-combine (c ∷ row) a [] b [] _ _ _ _ _ _ =
+    sym (ap (λ it. bit_xor it (times b 0)) (times-zero a) ∙ ap (bit_xor 0) (times-zero b))
+dot-combine (c ∷ row) a [] b (y ∷ shorter) _ _ _ _ _ short = absurd omega
+dot-combine (c ∷ row) a (x ∷ vector) b shorter small-a small-b are are-vector are-shorter short =
+    let y = head shorter in
+    let small-y = head-small shorter are-shorter in
+    let rest = drop 1 shorter in
+    let are-rest = tail-bytes shorter are-shorter in
+    let further =
+      dot-combine row a vector b rest small-a small-b are.1 are-vector.1 are-rest
+        (tail-length shorter (length vector) short) in
+    let small-ax = times-small a x small-a are-vector.0 in
+    let small-by = times-small b y small-b small-y in
+    let here : times c (bit_xor (times a x) (times b y))
+        ≡ bit_xor (times a (times c x)) (times b (times c y)) =
+      times-add-right c (times a x) (times b y) are.0 small-ax small-by
+      ∙ ap (λ it. bit_xor it (times c (times b y))) (turn c a x are.0 small-a)
+      ∙ ap (bit_xor (times a (times c x))) (turn c b y are.0 small-b) in
+    let first : bit_xor (times a (times c x)) (times a (dot row vector))
+        ≡ times a (dot (c ∷ row) (x ∷ vector)) =
+      sym (
+        times-add-right a (times c x) (dot row vector) small-a (times-small c x are.0 are-vector.0)
+          (dot-small row vector are.1 are-vector.1)) in
+    let second : bit_xor (times b (times c y)) (times b (dot row rest))
+        ≡ times b (dot (c ∷ row) shorter) =
+      sym (
+        times-add-right b (times c y) (dot row rest) small-b (times-small c y are.0 small-y)
+          (dot-small row rest are.1 are-rest))
+      ∙ ap (times b) (sym (dot-first c row shorter)) in
+    ap (λ it. bit_xor it (dot row (combine a vector b rest))) here
+    ∙ ap (bit_xor (bit_xor (times a (times c x)) (times b (times c y)))) further
+    ∙ swap (times a (times c x)) (times b (times c y)) (times a (dot row vector))
+        (times b (dot row rest))
+    ∙ ap (λ it. bit_xor it (bit_xor (times b (times c y)) (times b (dot row rest)))) first
+    ∙ ap (bit_xor (times a (dot (c ∷ row) (x ∷ vector)))) second
+
+-- ---- Lists of vectors
+
+-- Each is longer than the one before, and has something other than 0 at its end. So none of them is 0, and neither is
+-- what `combine` makes of one and a shorter one.
+abbrev pub Rising : (least most : ℕ) → List (List ℕ) → Type 0
+Rising _ _ [] = Unit {0}
+Rising least most (vector ∷ rest) =
+    AreBytes vector
+    × (last 0 vector ≢ 0)
+    × (least < length vector)
+    × (length vector ≤ most)
+    × Rising (length vector) most rest
+
+-- Whether a row times each of them is 0.
+abbrev pub AllZero : (row : List ℕ) → List (List ℕ) → Type 0
+AllZero _ [] = Unit {0}
+AllZero row (vector ∷ rest) = (dot row vector ≡ 0) × AllZero row rest
+
+rising-from : (less least most : ℕ) (vectors : List (List ℕ))
+    → less ≤ least
+    → Rising least most vectors
+    → Rising less most vectors
+rising-from less least most [] _ _ = record {}
+rising-from less least most (vector ∷ rest) below rising =
+    (rising.0, rising.1, omega only (below, rising.2), rising.3, rising.4)
+
+last-not-zero : (a : ℕ) (vector : List ℕ) (b : ℕ) (shorter : List ℕ)
+    → a < 256
+    → a ≢ 0
+    → AreBytes vector
+    → last 0 vector ≢ 0
+    → length shorter < length vector
+    → last 0 (combine a vector b shorter) ≢ 0
+last-not-zero a [] b shorter _ _ _ _ short _ = absurd omega
+last-not-zero a (x ∷ vector) b shorter small some are some-last short none =
+    times-not-zero a (last x vector) small (last-small x vector are.0 are.1) some some-last
+      (sym (last-combine 0 a x vector b shorter (omega only short)) ∙ none)
+
+map-rising : (row : List ℕ) (a : ℕ) (shorter : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → a < 256
+    → a ≢ 0
+    → AreBytes row
+    → AreBytes shorter
+    → length shorter ≤ least
+    → Rising least most vectors
+    → Rising least most (map (λ other. combine a other (dot row other) shorter) vectors)
+map-rising row a shorter least most [] _ _ _ _ _ _ = record {}
+map-rising row a shorter least most (vector ∷ rest) small some are are-shorter short rising =
+    let b = dot row vector in
+    let same = length-combine a vector b shorter in
+    let further =
+      map-rising row a shorter (length vector) most rest small some are are-shorter
+        (omega only (short, rising.2)) rising.4 in
+    (combine-bytes a vector b shorter small (dot-small row vector are rising.0) rising.0
+        are-shorter,
+      last-not-zero a vector b shorter small some rising.0 rising.1 (omega only (short, rising.2)),
+      omega only (same, rising.2), omega only (same, rising.3),
+      subst (λ n. Rising n most (map (λ other. combine a other (dot row other) shorter) rest))
+        (sym same) further)
+
+cut-rising : (row : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes row
+    → Rising least most vectors
+    → Rising least most (cut row vectors)
+cut-rising row least most [] _ _ = record {}
+cut-rising row least most (vector ∷ rest) are rising =
+    go (eqb (dot row vector) 0) refl (cut-rising row (length vector) most rest are rising.4)
+  where
+    go : (is-zero : Bool)
+        → eqb (dot row vector) 0 ≡ is-zero
+        → Rising (length vector) most (cut row rest)
+        → Rising least most (
+            cond is-zero
+              (vector ∷ cut row rest)
+              (map (λ other. combine (dot row vector) other (dot row other) vector) rest))
+    go true _ further = (rising.0, rising.1, rising.2, rising.3, further)
+    go false is _ =
+        rising-from least (length vector) most
+          (map (λ other. combine (dot row vector) other (dot row other) vector) rest)
+          (omega only rising.2)
+          (map-rising row (dot row vector) vector (length vector) most rest
+            (dot-small row vector are rising.0) (λ none. absurd (grind only (is, none))) are
+            rising.0 omega rising.4)
+
+-- What was 0 stays 0.
+map-keeps : (old row : List ℕ) (a : ℕ) (shorter : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → a < 256
+    → AreBytes old
+    → AreBytes row
+    → AreBytes shorter
+    → length shorter ≤ least
+    → Rising least most vectors
+    → dot old shorter ≡ 0
+    → AllZero old vectors
+    → AllZero old (map (λ other. combine a other (dot row other) shorter) vectors)
+map-keeps old row a shorter least most [] _ _ _ _ _ _ _ _ = record {}
+map-keeps old row a shorter least most (vector ∷ rest) small are-old are are-shorter short rising
+      none all =
+    let b = dot row vector in
+    (dot-combine old a vector b shorter small (dot-small row vector are rising.0) are-old rising.0
+          are-shorter (omega only (short, rising.2))
+        ∙ ap (λ it. bit_xor (times a it) (times b (dot old shorter))) all.0
+        ∙ ap (λ it. bit_xor it (times b (dot old shorter))) (times-zero a)
+        ∙ ap (λ it. bit_xor 0 (times b it)) none
+        ∙ ap (bit_xor 0) (times-zero b),
+      map-keeps old row a shorter (length vector) most rest small are-old are are-shorter
+        (omega only (short, rising.2)) rising.4 none all.1)
+
+cut-keeps : (old row : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes old
+    → AreBytes row
+    → Rising least most vectors
+    → AllZero old vectors
+    → AllZero old (cut row vectors)
+cut-keeps old row least most [] _ _ _ _ = record {}
+cut-keeps old row least most (vector ∷ rest) are-old are rising all =
+    go (eqb (dot row vector) 0)
+      (cut-keeps old row (length vector) most rest are-old are rising.4 all.1)
+  where
+    go : (is-zero : Bool)
+        → AllZero old (cut row rest)
+        → AllZero old (
+            cond is-zero
+              (vector ∷ cut row rest)
+              (map (λ other. combine (dot row vector) other (dot row other) vector) rest))
+    go true further = (all.0, further)
+    go false _ =
+        map-keeps old row (dot row vector) vector (length vector) most rest
+          (dot-small row vector are rising.0) are-old are rising.0 omega rising.4 all.0 all.1
+
+-- And the new row gives 0 too.
+map-zero : (row shorter : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes row
+    → AreBytes shorter
+    → length shorter ≤ least
+    → Rising least most vectors
+    → AllZero row (map (λ other. combine (dot row shorter) other (dot row other) shorter) vectors)
+map-zero row shorter least most [] _ _ _ _ = record {}
+map-zero row shorter least most (vector ∷ rest) are are-shorter short rising =
+    let a = dot row shorter in
+    let b = dot row vector in
+    let small-a = dot-small row shorter are are-shorter in
+    let small-b = dot-small row vector are rising.0 in
+    (dot-combine row a vector b shorter small-a small-b are rising.0 are-shorter
+          (omega only (short, rising.2))
+        ∙ ap (bit_xor (times a b)) (times_comm b a small-b small-a)
+        ∙ bit_xor_self (times a b),
+      map-zero row shorter (length vector) most rest are are-shorter (omega only (short, rising.2))
+        rising.4)
+
+cut-zero : (row : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes row
+    → Rising least most vectors
+    → AllZero row (cut row vectors)
+cut-zero row least most [] _ _ = record {}
+cut-zero row least most (vector ∷ rest) are rising =
+    go (eqb (dot row vector) 0) refl (cut-zero row (length vector) most rest are rising.4)
+  where
+    go : (is-zero : Bool)
+        → eqb (dot row vector) 0 ≡ is-zero
+        → AllZero row (cut row rest)
+        → AllZero row (
+            cond is-zero
+              (vector ∷ cut row rest)
+              (map (λ other. combine (dot row vector) other (dot row other) vector) rest))
+    go true is further = (grind only is, further)
+    go false _ _ = map-zero row vector (length vector) most rest are rising.0 omega rising.4
+
+length-map :
+    (f : List ℕ → List ℕ) (vectors : List (List ℕ)) → length (map f vectors) ≡ length vectors
+length-map f [] = refl
+length-map f (vector ∷ rest) = ap suc (length-map f rest)
+
+cut-length :
+    (row : List ℕ) (vectors : List (List ℕ)) → length vectors ≤ suc (length (cut row vectors))
+cut-length row [] = omega
+cut-length row (vector ∷ rest) = go (eqb (dot row vector) 0) (cut-length row rest)
+  where
+    go : (is-zero : Bool)
+        → length rest ≤ suc (length (cut row rest))
+        → suc (length rest)
+          ≤ suc (length (
+              cond is-zero
+                (vector ∷ cut row rest)
+                (map (λ other. combine (dot row vector) other (dot row other) vector) rest)))
+    go true further = omega only further
+    go false _ =
+        omega only
+          (length-map (λ other. combine (dot row vector) other (dot row other) vector) rest)
+
+-- ---- All of the rows
+
+cuts-rising : (count : ℕ) (row : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes row
+    → Rising least most vectors
+    → Rising least most (cuts count row vectors)
+cuts-rising zero row least most vectors _ rising = rising
+cuts-rising (suc count) row least most vectors are rising =
+    cuts-rising count (drop 1 row) least most (cut row vectors) (tail-bytes row are)
+      (cut-rising row least most vectors are rising)
+
+cuts-keeps : (count : ℕ) (old row : List ℕ) (least most : ℕ) (vectors : List (List ℕ))
+    → AreBytes old
+    → AreBytes row
+    → Rising least most vectors
+    → AllZero old vectors
+    → AllZero old (cuts count row vectors)
+cuts-keeps zero old row least most vectors _ _ _ all = all
+cuts-keeps (suc count) old row least most vectors are-old are rising all =
+    cuts-keeps count old (drop 1 row) least most (cut row vectors) are-old (tail-bytes row are)
+      (cut-rising row least most vectors are rising)
+      (cut-keeps old row least most vectors are-old are rising all)
+
+drop-later : (i : ℕ) (row : List ℕ) → drop i (drop 1 row) ≡ drop (suc i) row
+drop-later zero [] = refl
+drop-later (suc i) [] = refl
+drop-later i (a ∷ row) = refl
+
+cuts-zero : (count : ℕ) (row : List ℕ) (least most : ℕ) (vectors : List (List ℕ)) (i : ℕ)
+    → AreBytes row
+    → Rising least most vectors
+    → i < count
+    → AllZero (drop i row) (cuts count row vectors)
+cuts-zero zero row least most vectors i _ _ inside = absurd omega
+cuts-zero (suc count) row least most vectors zero are rising _ =
+    cuts-keeps count row (drop 1 row) least most (cut row vectors) are (tail-bytes row are)
+      (cut-rising row least most vectors are rising) (cut-zero row least most vectors are rising)
+cuts-zero (suc count) row least most vectors (suc i) are rising inside =
+    subst (λ it. AllZero it (cuts count (drop 1 row) (cut row vectors))) (drop-later i row)
+      (cuts-zero count (drop 1 row) least most (cut row vectors) i (tail-bytes row are)
+        (cut-rising row least most vectors are rising) omega)
+
+cuts-length : (count : ℕ) (row : List ℕ) (vectors : List (List ℕ))
+    → length vectors ≤ count + length (cuts count row vectors)
+cuts-length zero row vectors = omega
+cuts-length (suc count) row vectors =
+    omega only (cut-length row vectors, cuts-length count (drop 1 row) (cut row vectors))
+
+last-append : (before : ℕ) (list : List ℕ) (a : ℕ) → last before (list ++ [ a ]) ≡ a
+last-append before [] a = refl
+last-append before (b ∷ list) a = last-append b list a
+
+units-rising :
+    (count before most : ℕ) → before + count ≤ most → Rising before most (units count before)
+units-rising zero before most _ = record {}
+units-rising (suc count) before most fits =
+    let vector = replicate before 0 ++ [ 1 ] in
+    let long : length vector ≡ suc before =
+      length-append (replicate before 0) [ 1 ]
+      ∙ ap (λ n. n + 1) (length-replicate before 0)
+      ∙ omega in
+    (append-bytes (replicate before 0) [ 1 ] (zeros-bytes before) (omega, record {}),
+      λ none. absurd (omega only (sym (last-append 0 (replicate before 0) 1) ∙ none)),
+      omega only long, omega only (long, fits),
+      subst (λ n. Rising n most (units count (suc before))) (sym long)
+        (units-rising count (suc before) most (omega only fits)))
+
+units-length : (count before : ℕ) → length (units count before) ≡ count
+units-length zero before = refl
+units-length (suc count) before = ap suc (units-length count (suc before))
+
+-- ---- The vector that `locator` takes
+
+abbrev pub IsSome : (count : ℕ) (row vector : List ℕ) → Type 0
+IsSome count row vector =
+    AreBytes vector
+    × (last 0 vector ≢ 0)
+    × (length vector ≤ count + 1)
+    × ((i : ℕ) → i < count → dot (drop i row) vector ≡ 0)
+
+leading-is : (count : ℕ) (row : List ℕ) (vectors : List (List ℕ))
+    → 0 < length vectors
+    → Rising 0 (count + 1) vectors
+    → ((i : ℕ) → i < count → AllZero (drop i row) vectors)
+    → IsSome count row (leading vectors)
+leading-is count row [] some _ _ = absurd omega
+leading-is count row (vector ∷ rest) _ rising all =
+    (rising.0, rising.1, rising.3, λ i inside. (all i inside).0)
+
+pub some-vector : (count : ℕ) (row : List ℕ)
+    → AreBytes row
+    → IsSome count row (leading (cuts count row (units (count + 1) 0)))
+some-vector count row are =
+    let vectors = units (count + 1) 0 in
+    let rising = units-rising (count + 1) 0 (count + 1) omega in
+    leading-is count row (cuts count row vectors)
+      (omega only (cuts-length count row vectors, units-length (count + 1) 0))
+      (cuts-rising count row 0 (count + 1) vectors are rising)
+      λ i inside. cuts-zero count row 0 (count + 1) vectors i are rising inside

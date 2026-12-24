@@ -1,0 +1,31 @@
+-- The field of 256 elements that QR codes use. Adding is `bit_xor`, and so is taking away.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌
+from native.Bool use eqb, ltb
+from std.Bool use cond
+
+-- A byte is a polynomial whose coefficients are its bits. This is times x, modulo x^8 + x^4 + x^3 + x^2 + 1.
+abbrev pub double : ℕ → ℕ
+double a = cond (ltb a 128) (a * 2) (bit_xor (a * 2) 285)
+
+-- The sum of `a` times each power of x that the lowest bits of `b` have.
+abbrev pub times_bits : (bits a b : ℕ) → ℕ
+times_bits zero _ _ = 0
+times_bits (suc bits) a b = bit_xor (cond (eqb (b % 2) 1) a 0) (times_bits bits (double a) (b / 2))
+
+abbrev pub times : ℕ → ℕ → ℕ
+times = times_bits 8
+
+-- The powers of 2, which are all the elements but 0.
+abbrev pub power : ℕ → ℕ
+power zero = 1
+power (suc n) = double (power n)
+
+-- The product of as many squares, each of the one before: a^2 times a^4 times a^8 and so on.
+abbrev pub squares : (count a : ℕ) → ℕ
+squares zero _ = 1
+squares (suc count) a = times (times a a) (squares count (times a a))
+
+-- What gives 1 when it is multiplied by `a`, which is a^254. For 0 this is 0.
+abbrev pub inverse : ℕ → ℕ
+inverse = squares 7

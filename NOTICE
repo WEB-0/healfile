@@ -1,0 +1,9 @@
+healfile
+Copyright 2026 the healfile authors
+
+Licensed under the Apache License, Version 2.0, which is in LICENSE.
+
+math/src/coilmend holds proofs from https://github.com/iluebbe/coilmend at
+commit 359ba97, Copyright 2026 the coilmend authors, under the same license.
+The proofs are unchanged. The lists of modules (specs.antt, crate.antt,
+crate/proofs.antt and coilmend.antt) were written for the new folder layout.

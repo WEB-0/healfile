@@ -1,0 +1,369 @@
+-- `mend` gives the codeword that is near, if there is one, and nothing else.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.crate.proofs.DistanceLaws use
+    AreZero, light, raise, raise-double, raise-small, same-of-zero-sum, value-first, weight,
+    weight-add
+from Rattle.coilmend.crate.proofs.GapsLaws use fill-complete, fill-sound, fits-length
+from Rattle.coilmend.crate.proofs.RootLaws use evaluate-small, roots, roots-few
+from Rattle.coilmend.crate.proofs.VectorLaws use IsSome, some-vector
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use IsCodeword, add, value
+from Rattle.coilmend.specs.Field use double, power, times
+from Rattle.coilmend.specs.Gaps use Fits, gaps_of
+from Rattle.coilmend.specs.Lemmas.Code use add-bytes, length-add, value-add, value-small
+from Rattle.coilmend.specs.Lemmas.Field use
+    double-small, power-small, sum-small, swap, times-add-left, times-add-right, times-small,
+    times-zero, times_assoc, times_comm, zero-of-times, zero-times
+from Rattle.coilmend.specs.Mend use IsNear, differences, dot, evaluate, locator, mend, torn, values
+from native.Bits use bit_xor-zero
+from native.Bool use eqb
+from native.List use drop, length, length-append
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A word with each byte times the value of a polynomial at its place
+
+abbrev sieve : (polynomial : List ℕ) → List ℕ → List ℕ
+sieve _ [] = []
+sieve polynomial (byte ∷ rest) =
+    times byte (evaluate polynomial (power (length rest))) ∷ sieve polynomial rest
+
+length-sieve : (polynomial word : List ℕ) → length (sieve polynomial word) ≡ length word
+length-sieve polynomial [] = refl
+length-sieve polynomial (byte ∷ rest) = ap suc (length-sieve polynomial rest)
+
+sieve-bytes : (polynomial word : List ℕ)
+    → AreBytes polynomial
+    → AreBytes word
+    → AreBytes (sieve polynomial word)
+sieve-bytes polynomial [] _ _ = record {}
+sieve-bytes polynomial (byte ∷ rest) are are-word =
+    let x = power (length rest) in
+    (times-small byte (evaluate polynomial x) are-word.0
+        (evaluate-small polynomial x are (power-small (length rest))),
+      sieve-bytes polynomial rest are are-word.1)
+
+weight-sieve :
+    (polynomial word : List ℕ) → AreBytes polynomial → weight (sieve polynomial word) ≤ weight word
+weight-sieve polynomial [] _ = omega
+weight-sieve polynomial (zero ∷ rest) are =
+    let none =
+      zero-times (evaluate polynomial (power (length rest)))
+        (evaluate-small polynomial (power (length rest)) are (power-small (length rest))) in
+    omega only
+      (weight-sieve polynomial rest are, ap (λ it. weight (it ∷ sieve polynomial rest)) none)
+weight-sieve polynomial (suc byte ∷ rest) are =
+    go (times (suc byte) (evaluate polynomial (power (length rest))))
+      (weight-sieve polynomial rest are)
+  where
+    go : (first : ℕ)
+        → weight (sieve polynomial rest) ≤ weight rest
+        → weight (first ∷ sieve polynomial rest) ≤ weight (suc byte ∷ rest)
+    go zero before = omega only before
+    go (suc first) before = omega only before
+
+value-sieve-nothing :
+    (word : List ℕ) (x : ℕ) → AreBytes word → x < 256 → value (sieve [] word) x ≡ 0
+value-sieve-nothing [] x _ _ = refl
+value-sieve-nothing (byte ∷ rest) x are small =
+    let small-raise = raise-small x (length (sieve [] rest)) small in
+    value-first (times byte 0) (sieve [] rest) x small (times-small byte 0 are.0 omega)
+      (sieve-bytes [] rest (record {}) are.1)
+    ∙ ap (λ it. bit_xor (times it (raise x (length (sieve [] rest)))) (value (sieve [] rest) x))
+        (times-zero byte)
+    ∙ ap (λ it. bit_xor it (value (sieve [] rest) x))
+        (zero-times (raise x (length (sieve [] rest))) small-raise)
+    ∙ ap (bit_xor 0) (value-sieve-nothing rest x are.1 small)
+
+-- Each further coefficient moves on to the next root.
+value-sieve : (a : ℕ) (polynomial word : List ℕ) (x : ℕ)
+    → a < 256
+    → AreBytes polynomial
+    → AreBytes word
+    → x < 256
+    → value (sieve (a ∷ polynomial) word) x
+      ≡ bit_xor (times a (value word x)) (value (sieve polynomial word) (double x))
+value-sieve a polynomial [] x _ _ _ _ = sym (ap (λ it. bit_xor it 0) (times-zero a))
+value-sieve a polynomial (byte ∷ rest) x small-a are are-word small =
+    let n = length rest in
+    let p = power n in
+    let r = raise x n in
+    let e = evaluate polynomial p in
+    let small-p = power-small n in
+    let small-r = raise-small x n small in
+    let small-e = evaluate-small polynomial p are small-p in
+    let small-ep = times-small e p small-e small-p in
+    let byte-small = are-word.0 in
+    let more = sieve (a ∷ polynomial) rest in
+    let are-more = sieve-bytes (a ∷ polynomial) rest (small-a, are) are-word.1 in
+    let small-double = double-small x small in
+    let here : value (sieve (a ∷ polynomial) (byte ∷ rest)) x
+        ≡ bit_xor (times (times byte (bit_xor a (times e p))) r) (value more x) =
+      value-first (times byte (bit_xor a (times e p))) more x small
+        (times-small byte (bit_xor a (times e p)) byte-small
+          (sum-small a (times e p) small-a small-ep))
+        are-more
+      ∙ ap (λ n. bit_xor (times (times byte (bit_xor a (times e p))) (raise x n)) (value more x))
+          (length-sieve (a ∷ polynomial) rest) in
+    let split : times (times byte (bit_xor a (times e p))) r
+        ≡ bit_xor (times a (times byte r)) (times (times byte e) (times p r)) =
+      ap (λ it. times it r) (times-add-right byte a (times e p) byte-small small-a small-ep)
+      ∙ times-add-left (times byte a) (times byte (times e p)) r
+          (times-small byte a byte-small small-a) (times-small byte (times e p) byte-small small-ep)
+      ∙ ap (λ it. bit_xor (times it r) (times (times byte (times e p)) r))
+          (times_comm byte a byte-small small-a)
+      ∙ ap (λ it. bit_xor it (times (times byte (times e p)) r))
+          (times_assoc a byte r small-a byte-small)
+      ∙ ap (λ it. bit_xor (times a (times byte r)) (times it r))
+          (sym (times_assoc byte e p byte-small small-e))
+      ∙ ap (bit_xor (times a (times byte r)))
+          (times_assoc (times byte e) p r (times-small byte e byte-small small-e) small-p) in
+    let left : times a (value (byte ∷ rest) x)
+        ≡ bit_xor (times a (times byte r)) (times a (value rest x)) =
+      ap (times a) (value-first byte rest x small byte-small are-word.1)
+      ∙ times-add-right a (times byte r) (value rest x) small-a
+          (times-small byte r byte-small small-r) (value-small 0 rest x omega small are-word.1) in
+    let right : value (sieve polynomial (byte ∷ rest)) (double x)
+        ≡ bit_xor (times (times byte e) (times p r)) (value (sieve polynomial rest) (double x)) =
+      value-first (times byte e) (sieve polynomial rest) (double x) small-double
+        (times-small byte e byte-small small-e) (sieve-bytes polynomial rest are are-word.1)
+      ∙ ap
+          (λ n.
+            bit_xor (times (times byte e) (raise (double x) n))
+              (value (sieve polynomial rest) (double x)))
+          (length-sieve polynomial rest)
+      ∙ ap (λ it. bit_xor (times (times byte e) it) (value (sieve polynomial rest) (double x)))
+          (raise-double x n small) in
+    here
+    ∙ ap (λ it. bit_xor it (value more x)) split
+    ∙ ap (bit_xor (bit_xor (times a (times byte r)) (times (times byte e) (times p r))))
+        (value-sieve a polynomial rest x small-a are are-word.1 small)
+    ∙ swap (times a (times byte r)) (times (times byte e) (times p r)) (times a (value rest x))
+        (value (sieve polynomial rest) (double x))
+    ∙ ap
+        (λ it.
+          bit_xor it
+            (bit_xor (times (times byte e) (times p r)) (value (sieve polynomial rest) (double x))))
+        (sym left)
+    ∙ ap (bit_xor (times a (value (byte ∷ rest) x))) (sym right)
+
+-- So what the rows say is that this word has roots.
+value-dot : (count from : ℕ) (word polynomial : List ℕ)
+    → AreBytes word
+    → AreBytes polynomial
+    → length polynomial ≤ count
+    → dot (values count from word) polynomial ≡ value (sieve polynomial word) (power from)
+value-dot zero from word [] are _ _ =
+    sym (value-sieve-nothing word (power from) are (power-small from))
+value-dot zero from word (a ∷ polynomial) _ _ few = absurd omega
+value-dot (suc count) from word [] are _ _ =
+    sym (value-sieve-nothing word (power from) are (power-small from))
+value-dot (suc count) from word (a ∷ polynomial) are are-polynomial few =
+    let x = power from in
+    let small = power-small from in
+    ap (λ it. bit_xor it (dot (values count (suc from) word) polynomial))
+      (times_comm (value word x) a (value-small 0 word x omega small are) are-polynomial.0)
+    ∙ ap (bit_xor (times a (value word x)))
+        (value-dot count (suc from) word polynomial are are-polynomial.1 (omega only few))
+    ∙ sym (value-sieve a polynomial word x are-polynomial.0 are-polynomial.1 are small)
+
+drop-values : (i count from : ℕ) (word : List ℕ)
+    → drop i (values count from word) ≡ values (count - i) (i + from) word
+drop-values zero count from word =
+    let all : count ≡ count - 0 = omega in
+    let start : from ≡ 0 + from = omega in
+    ap (λ n. values n from word) all ∙ ap (λ n. values (count - 0) n word) start
+drop-values (suc i) zero from word =
+    let nothing : 0 ≡ 0 - suc i = omega in ap (λ n. values n (suc i + from) word) nothing
+drop-values (suc i) (suc count) from word =
+    let place : i + suc from ≡ suc i + from = omega in
+    let left : count - i ≡ suc count - suc i = omega in
+    drop-values i count (suc from) word
+    ∙ ap (λ n. values (count - i) n word) place
+    ∙ ap (λ n. values n (suc i + from) word) left
+
+values-bytes : (count from : ℕ) (word : List ℕ) → AreBytes word → AreBytes (values count from word)
+values-bytes zero from word _ = record {}
+values-bytes (suc count) from word are =
+    (value-small 0 word (power from) omega (power-small from) are,
+      values-bytes count (suc from) word are)
+
+-- The values only depend on the damage.
+values-of-damage : (count from : ℕ) (word near : List ℕ)
+    → AreBytes word
+    → AreBytes near
+    → length near ≡ length word
+    → IsCodeword (from + count) near
+    → values count from word ≡ values count from (add word near)
+values-of-damage zero from word near _ _ _ _ = refl
+values-of-damage (suc count) from word near are are-near same valid =
+    let x = power from in
+    let here : value word x ≡ value (add word near) x = sym (
+      value-add 0 0 word near x omega omega (power-small from) are are-near (sym same)
+      ∙ ap (bit_xor (value word x)) (valid from omega)
+      ∙ bit_xor-zero (value word x)) in
+    ap (λ it. it ∷ values count (suc from) word) here
+    ∙ ap (λ it. value (add word near) x ∷ it)
+        (values-of-damage count (suc from) word near are are-near same
+          λ i small. valid i (omega only small))
+
+-- ---- All damage is at the roots
+
+zero-left : (a b : ℕ) → a < 256 → b < 256 → eqb b 0 ≡ false → times a b ≡ 0 → a ≡ 0
+zero-left a zero _ _ is _ = absurd (grind only is)
+zero-left a (suc b) small-a small-b _ product =
+    zero-of-times a b small-a (omega only small-b) product small-b
+
+fits-torn : (polynomial word near : List ℕ)
+    → AreBytes polynomial
+    → AreBytes word
+    → AreBytes near
+    → length near ≡ length word
+    → AreZero (sieve polynomial (add word near))
+    → Fits (torn polynomial word) near
+fits-torn polynomial [] [] _ _ _ _ _ = record {}
+fits-torn polynomial [] (b ∷ near) _ _ _ same _ = absurd omega
+fits-torn polynomial (a ∷ word) [] _ _ _ same _ = absurd omega
+fits-torn polynomial (a ∷ word) (b ∷ near) are are-word are-near same zero-there =
+    go (eqb (evaluate polynomial (power (length word))) 0) refl
+      (fits-torn polynomial word near are are-word.1 are-near.1 (omega only same) zero-there.1)
+  where
+    go : (here : Bool)
+        → eqb (evaluate polynomial (power (length word))) 0 ≡ here
+        → Fits (torn polynomial word) near
+        → Fits (cond here none (some a) ∷ torn polynomial word) (b ∷ near)
+    go true _ rest = rest
+    go false is rest =
+        let long : length (add word near) ≡ length word = length-add word near (omega only same) in
+        let at = evaluate polynomial (power (length word)) in
+        let small =
+          evaluate-small polynomial (power (length word)) are (power-small (length word)) in
+        let product : times (bit_xor a b) at ≡ 0 =
+          ap (λ n. times (bit_xor a b) (evaluate polynomial (power n))) (sym long) ∙ zero-there.0 in
+        (same-of-zero-sum a b
+            (zero-left (bit_xor a b) at (sum-small a b are-word.0 are-near.0) small is product),
+          rest)
+
+gaps-roots : (polynomial word : List ℕ)
+    → length (gaps_of (torn polynomial word)) ≡ roots polynomial (length word)
+gaps-roots polynomial [] = refl
+gaps-roots polynomial (a ∷ word) =
+    go (eqb (evaluate polynomial (power (length word))) 0) (gaps-roots polynomial word)
+  where
+    go : (here : Bool)
+        → length (gaps_of (torn polynomial word)) ≡ roots polynomial (length word)
+        → length (gaps_of (cond here none (some a) ∷ torn polynomial word))
+          ≡ cond here 1 0 + roots polynomial (length word)
+    go true before =
+        length-append (gaps_of (torn polynomial word)) [ power (length (torn polynomial word)) ]
+        ∙ omega only before
+    go false before = omega only before
+
+length-torn : (polynomial word : List ℕ) → length (torn polynomial word) ≡ length word
+length-torn polynomial [] = refl
+length-torn polynomial (a ∷ word) = ap suc (length-torn polynomial word)
+
+differ-at-gaps : (polynomial word other : List ℕ)
+    → Fits (torn polynomial word) other
+    → differences word other ≤ length (gaps_of (torn polynomial word))
+differ-at-gaps polynomial [] other _ = omega
+differ-at-gaps polynomial (a ∷ word) [] fits = omega
+differ-at-gaps polynomial (a ∷ word) (b ∷ other) fits =
+    go (eqb (evaluate polynomial (power (length word))) 0) fits
+      (differ-at-gaps polynomial word other)
+  where
+    go : (here : Bool)
+        → Fits (cond here none (some a) ∷ torn polynomial word) (b ∷ other)
+        → (Fits (torn polynomial word) other
+            → differences word other ≤ length (gaps_of (torn polynomial word)))
+        → differences (a ∷ word) (b ∷ other)
+          ≤ length (gaps_of (cond here none (some a) ∷ torn polynomial word))
+    go true rest before = omega only (before rest, one (eqb a b),
+        length-append (gaps_of (torn polynomial word)) [ power (length (torn polynomial word)) ])
+      where
+        one : (same : Bool) → cond same 0 1 ≤ 1
+        one true = omega
+        one false = omega
+    go false fits before =
+        let same : cond {A = ℕ} (eqb a b) 0 1 ≡ 0 = grind only fits.0 in
+        omega only (before fits.1, same)
+
+-- ---- Both directions
+
+pub some-locator : (count : ℕ) (word : List ℕ)
+    → AreBytes word
+    → IsSome (count / 2) (values count 0 word) (locator count word)
+some-locator count word are =
+    some-vector (count / 2) (values count 0 word) (values-bytes count 0 word are)
+
+few-gaps : (count : ℕ) (word : List ℕ)
+    → AreBytes word
+    → length word ≤ 255
+    → length (gaps_of (torn (locator count word) word)) ≤ count / 2
+few-gaps count word are short =
+    let it = some-locator count word are in
+    omega only (gaps-roots (locator count word) word,
+      roots-few (locator count word) (length word) it.0 it.1 short, it.2)
+
+pub mend-sound : (count : ℕ) (word near : List ℕ)
+    → AreBytes word
+    → AreBytes near
+    → length word ≤ 255
+    → mend count word ≡ some near
+    → IsNear count word near
+mend-sound count word near are are-near short is =
+    let polynomial = locator count word in
+    let found = fill-sound count (torn polynomial word) near is in
+    (are-near, sym (fits-length (torn polynomial word) near found.0) ∙ length-torn polynomial word,
+      omega only (differ-at-gaps polynomial word near found.0, few-gaps count word are short),
+      found.1)
+
+-- The locator is 0 wherever the word differs from the codeword that is near.
+pub locator-fits : (count : ℕ) (word near : List ℕ)
+    → AreBytes word
+    → length word ≤ 255
+    → IsNear count word near
+    → Fits (torn (locator count word) word) near
+locator-fits count word near are short is =
+    let are-near = is.0 in
+    let same = is.1 in
+    let valid = is.3 in
+    let half = count / 2 in
+    let polynomial = locator count word in
+    let it = some-locator count word are in
+    let damage = add word near in
+    let are-damage = add-bytes word near are are-near in
+    let all-same : values count 0 word ≡ values count 0 damage =
+      values-of-damage count 0 word near are are-near same
+        λ i inside. valid i (omega only inside) in
+    let valid-sieve : IsCodeword half (sieve polynomial damage) = λ i inside.
+      let fits : length polynomial ≤ count - i = omega only (it.2, inside) in
+      let same-place : i + 0 ≡ i = omega in
+      let place = ap power same-place in
+      sym (
+        ap (λ row. dot (drop i row) polynomial) all-same
+        ∙ ap (λ row. dot row polynomial) (drop-values i count 0 damage)
+        ∙ value-dot (count - i) (i + 0) damage polynomial are-damage it.0 fits
+        ∙ ap (value (sieve polynomial damage)) place)
+      ∙ it.3 i inside in
+    let long : length damage ≡ length word = length-add word near (sym same) in
+    let few : weight (sieve polynomial damage) ≤ half =
+      omega only (weight-sieve polynomial damage it.0, weight-add word near (sym same), is.2) in
+    let none-left =
+      light half (sieve polynomial damage) (sieve-bytes polynomial damage it.0 are-damage)
+        (omega only (length-sieve polynomial damage, long, short)) few valid-sieve in
+    fits-torn polynomial word near it.0 are are-near same none-left
+
+pub mend-complete : (count : ℕ) (word near : List ℕ)
+    → AreBytes word
+    → length word ≤ 255
+    → IsNear count word near
+    → mend count word ≡ some near
+mend-complete count word near are short is =
+    fill-complete count (torn (locator count word) word) near is.0
+      (locator-fits count word near are short is) is.3
+      (omega only (length-torn (locator count word) word, short))
+      (omega only (few-gaps count word are short))

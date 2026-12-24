@@ -1,0 +1,213 @@
+-- The laws of the field, as far as codes need them. Those about all bytes are found by trying every one.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌/◌, ◌<◌
+from Rattle.coilmend.specs.Field use double, inverse, power, times, times_bits
+from native.Bits use
+    bit_xor-lt-two-pow, bit_xor-zero, bit_xor_assoc, bit_xor_comm, bit_xor_left_comm
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Whether a test holds for every number below `n`.
+abbrev all : (n : ℕ) → (ℕ → Bool) → Bool
+all zero _ = true
+all (suc n) test = test n && all n test
+
+all-holds : (n : ℕ) (test : ℕ → Bool) → all n test ≡ true → (i : ℕ) → i < n → test i ≡ true
+all-holds zero test holds i small = absurd omega
+all-holds (suc n) test holds i small = grind (all-holds n test)
+
+double-small-all : all 256 (λ a. ltb (double a) 256) ≡ true
+double-small-all = refl
+
+pub double-small : (a : ℕ) → a < 256 → double a < 256
+double-small a small = grind (all-holds 256 (λ a. ltb (double a) 256) double-small-all a small)
+
+double-add-all :
+    all 256 (λ a. all 256 λ b. eqb (double (bit_xor a b)) (bit_xor (double a) (double b))) ≡ true
+double-add-all = refl
+
+pub double-add :
+    (a b : ℕ) → a < 256 → b < 256 → double (bit_xor a b) ≡ bit_xor (double a) (double b)
+double-add a b small-a small-b =
+    let row : all 256 (λ b. eqb (double (bit_xor a b)) (bit_xor (double a) (double b))) ≡ true =
+      all-holds 256 (λ a. all 256 λ b. eqb (double (bit_xor a b)) (bit_xor (double a) (double b)))
+        double-add-all a small-a in
+    grind (
+      all-holds 256 (λ b. eqb (double (bit_xor a b)) (bit_xor (double a) (double b))) row b small-b)
+
+times-double-all : all 256 (λ a. all 256 λ b. eqb (times a (double b)) (double (times a b))) ≡ true
+times-double-all = refl
+
+pub times-double : (a b : ℕ) → a < 256 → b < 256 → times a (double b) ≡ double (times a b)
+times-double a b small-a small-b =
+    let row : all 256 (λ b. eqb (times a (double b)) (double (times a b))) ≡ true =
+      all-holds 256 (λ a. all 256 λ b. eqb (times a (double b)) (double (times a b)))
+        times-double-all a small-a in
+    grind (all-holds 256 (λ b. eqb (times a (double b)) (double (times a b))) row b small-b)
+
+times_comm-all : all 256 (λ a. all 256 λ b. eqb (times a b) (times b a)) ≡ true
+times_comm-all = refl
+
+pub times_comm : (a b : ℕ) → a < 256 → b < 256 → times a b ≡ times b a
+times_comm a b small-a small-b =
+    let row : all 256 (λ b. eqb (times a b) (times b a)) ≡ true =
+      all-holds 256 (λ a. all 256 λ b. eqb (times a b) (times b a)) times_comm-all a small-a in
+    grind (all-holds 256 (λ b. eqb (times a b) (times b a)) row b small-b)
+
+times-small-all : all 256 (λ a. all 256 λ b. ltb (times a b) 256) ≡ true
+times-small-all = refl
+
+pub times-small : (a b : ℕ) → a < 256 → b < 256 → times a b < 256
+times-small a b small-a small-b =
+    let row : all 256 (λ b. ltb (times a b) 256) ≡ true =
+      all-holds 256 (λ a. all 256 λ b. ltb (times a b) 256) times-small-all a small-a in
+    grind (all-holds 256 (λ b. ltb (times a b) 256) row b small-b)
+
+pub power-small : (n : ℕ) → power n < 256
+power-small zero = omega
+power-small (suc n) = double-small (power n) (power-small n)
+
+-- The sum of four, two by two.
+pub swap : (a b c d : ℕ) → bit_xor (bit_xor a b) (bit_xor c d) ≡ bit_xor (bit_xor a c) (bit_xor b d)
+swap a b c d = grind only (bit_xor_assoc, bit_xor_left_comm, bit_xor_comm)
+
+bits-add-left : (bits a b c : ℕ)
+    → a < 256
+    → b < 256
+    → times_bits bits (bit_xor a b) c ≡ bit_xor (times_bits bits a c) (times_bits bits b c)
+bits-add-left zero a b c small-a small-b = refl
+bits-add-left (suc bits) a b c small-a small-b =
+    let rest =
+      bits-add-left bits (double a) (double b) (c / 2) (double-small a small-a)
+        (double-small b small-b) in
+    let twice = double-add a b small-a small-b in
+    let order =
+      swap (cond (eqb (c % 2) 1) a 0) (cond (eqb (c % 2) 1) b 0)
+        (times_bits bits (double a) (c / 2)) (times_bits bits (double b) (c / 2)) in
+    grind (rest, twice, order, bit_xor-zero 0)
+
+pub times-add-left :
+    (a b c : ℕ) → a < 256 → b < 256 → times (bit_xor a b) c ≡ bit_xor (times a c) (times b c)
+times-add-left = bits-add-left 8
+
+pub times-zero : (a : ℕ) → times a 0 ≡ 0
+times-zero a = refl
+
+times-one-all : all 256 (λ a. eqb (times a 1) a) ≡ true
+times-one-all = refl
+
+pub times-one : (a : ℕ) → a < 256 → times a 1 ≡ a
+times-one a small = grind (all-holds 256 (λ a. eqb (times a 1) a) times-one-all a small)
+
+pub zero-times : (b : ℕ) → b < 256 → times 0 b ≡ 0
+zero-times b small = times_comm 0 b omega small ∙ times-zero b
+
+pub sum-small : (a b : ℕ) → a < 256 → b < 256 → bit_xor a b < 256
+sum-small = bit_xor-lt-two-pow 8
+
+pub times-add-right : (a b c : ℕ)
+    → a < 256
+    → b < 256
+    → c < 256
+    → times a (bit_xor b c) ≡ bit_xor (times a b) (times a c)
+times-add-right a b c small-a small-b small-c =
+    let turned = times_comm a (bit_xor b c) small-a (sum-small b c small-b small-c) in
+    grind only (turned, times-add-left b c a small-b small-c, times_comm a b small-a small-b,
+      times_comm a c small-a small-c)
+
+either-small : (which : Bool) (a : ℕ) → a < 256 → cond which a 0 < 256
+either-small true a small = small
+either-small false a small = omega
+
+bits-small : (bits a b : ℕ) → a < 256 → times_bits bits a b < 256
+bits-small zero a b small = omega
+bits-small (suc bits) a b small =
+    sum-small (cond (eqb (b % 2) 1) a 0) (times_bits bits (double a) (b / 2))
+      (either-small (eqb (b % 2) 1) a small)
+      (bits-small bits (double a) (b / 2) (double-small a small))
+
+times-either : (which : Bool) (a b : ℕ) → times a (cond which b 0) ≡ cond which (times a b) 0
+times-either true a b = refl
+times-either false a b = times-zero a
+
+bits-times : (bits a b c : ℕ)
+    → a < 256
+    → b < 256
+    → times_bits bits (times a b) c ≡ times a (times_bits bits b c)
+bits-times zero a b c small-a small-b = refl
+bits-times (suc bits) a b c small-a small-b =
+    let rest = bits-times bits a (double b) (c / 2) small-a (double-small b small-b) in
+    let twice = times-double a b small-a small-b in
+    let parts =
+      times-add-right a (cond (eqb (c % 2) 1) b 0) (times_bits bits (double b) (c / 2)) small-a
+        (either-small (eqb (c % 2) 1) b small-b)
+        (bits-small bits (double b) (c / 2) (double-small b small-b)) in
+    grind only (rest, twice, parts, times-either (eqb (c % 2) 1) a b)
+
+pub times_assoc : (a b c : ℕ) → a < 256 → b < 256 → times (times a b) c ≡ times a (times b c)
+times_assoc = bits-times 8
+
+times-nonzero-all :
+    all 256 (λ a. all 256 λ b. cond (eqb (times a b) 0) (eqb a 0 || eqb b 0) true) ≡ true
+times-nonzero-all = refl
+
+-- No two elements but 0 have the product 0.
+pub zero-of-times : (a b : ℕ) → a < 256 → b < 256 → times a (suc b) ≡ 0 → suc b < 256 → a ≡ 0
+zero-of-times a b small-a small-b none small =
+    let row : all 256 (λ b. cond (eqb (times a b) 0) (eqb a 0 || eqb b 0) true) ≡ true =
+      all-holds 256 (λ a. all 256 λ b. cond (eqb (times a b) 0) (eqb a 0 || eqb b 0) true)
+        times-nonzero-all a small-a in
+    let here =
+      all-holds 256 (λ b. cond (eqb (times a b) 0) (eqb a 0 || eqb b 0) true) row (suc b) small in
+    grind only (none, here)
+
+-- Which power of 2 that is, found by trying one after the other.
+abbrev seek : (fuel n now x : ℕ) → ℕ
+seek zero n _ _ = n
+seek (suc fuel) n now x = cond (eqb now x) n (seek fuel (suc n) (double now) x)
+
+logarithm-all : all 255 (λ i. eqb (seek 255 0 1 (power i)) i) ≡ true
+logarithm-all = refl
+
+logarithm-power : (i : ℕ) → i < 255 → seek 255 0 1 (power i) ≡ i
+logarithm-power i small =
+    grind only (all-holds 255 (λ i. eqb (seek 255 0 1 (power i)) i) logarithm-all i small)
+
+pub power-injective : (i j : ℕ) → i < 255 → j < 255 → power i ≡ power j → i ≡ j
+power-injective i j small-i small-j same =
+    sym (logarithm-power i small-i) ∙ ap (seek 255 0 1) same ∙ logarithm-power j small-j
+
+pub one-times : (a : ℕ) → a < 256 → times 1 a ≡ a
+one-times a small = times_comm 1 a omega small ∙ times-one a small
+
+times-inverse-all : all 256 (λ a. eqb (times a (inverse a)) (cond (eqb a 0) 0 1)) ≡ true
+times-inverse-all = refl
+
+pub times-inverse : (a : ℕ) → a < 256 → a ≢ 0 → times a (inverse a) ≡ 1
+times-inverse a small some =
+    let here =
+      all-holds 256 (λ a. eqb (times a (inverse a)) (cond (eqb a 0) 0 1)) times-inverse-all a
+        small in
+    grind only (here, some)
+
+inverse-small-all : all 256 (λ a. ltb (inverse a) 256) ≡ true
+inverse-small-all = refl
+
+pub inverse-small : (a : ℕ) → a < 256 → inverse a < 256
+inverse-small a small =
+    grind only (all-holds 256 (λ a. ltb (inverse a) 256) inverse-small-all a small)
+
+-- Multiplying and then dividing by the same changes nothing.
+pub times-cancel : (a b : ℕ) → a < 256 → b < 256 → a ≢ 0 → times (times a b) (inverse a) ≡ b
+times-cancel a b small-a small-b some =
+    ap (λ product. times product (inverse a)) (times_comm a b small-a small-b)
+    ∙ times_assoc b a (inverse a) small-b small-a
+    ∙ ap (times b) (times-inverse a small-a some)
+    ∙ times-one b small-b
+
+pub times-not-zero : (a b : ℕ) → a < 256 → b < 256 → a ≢ 0 → b ≢ 0 → times a b ≢ 0
+times-not-zero a zero small-a small-b some-a some-b none = some-b refl
+times-not-zero a (suc b) small-a small-b some-a some-b none =
+    some-a (zero-of-times a b small-a omega none small-b)

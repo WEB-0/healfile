@@ -1,0 +1,192 @@
+-- A polynomial that isn't 0 has fewer roots than coefficients.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.crate.proofs.DistanceLaws use same-of-zero-sum
+from Rattle.coilmend.crate.proofs.VectorLaws use last
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Field use power, times
+from Rattle.coilmend.specs.Lemmas.Field use
+    power-injective, power-small, sum-small, swap, times-add-left, times-add-right, times-not-zero,
+    times-small, times-zero, times_assoc, times_comm, zero-times
+from Rattle.coilmend.specs.Mend use evaluate
+from native.Bits use bit_xor-zero, bit_xor_assoc, bit_xor_comm, bit_xor_self, zero-bit_xor
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub evaluate-small :
+    (polynomial : List ℕ) (x : ℕ) → AreBytes polynomial → x < 256 → evaluate polynomial x < 256
+evaluate-small [] x _ _ = omega
+evaluate-small (a ∷ rest) x are small =
+    let before = evaluate-small rest x are.1 small in
+    sum-small a (times (evaluate rest x) x) are.0 (times-small (evaluate rest x) x before small)
+
+-- What is left of `a ∷ rest` after it is divided by x + root.
+abbrev quotient : (root : ℕ) (rest : List ℕ) → List ℕ
+quotient _ [] = []
+quotient root (b ∷ rest) = evaluate (b ∷ rest) root ∷ quotient root rest
+
+quotient-bytes :
+    (root : ℕ) (rest : List ℕ) → root < 256 → AreBytes rest → AreBytes (quotient root rest)
+quotient-bytes root [] _ _ = record {}
+quotient-bytes root (b ∷ rest) small are =
+    (evaluate-small (b ∷ rest) root are small, quotient-bytes root rest small are.1)
+
+length-quotient : (root : ℕ) (rest : List ℕ) → length (quotient root rest) ≡ length rest
+length-quotient root [] = refl
+length-quotient root (b ∷ rest) = ap suc (length-quotient root rest)
+
+last-quotient : (before root : ℕ) (rest : List ℕ)
+    → root < 256
+    → last before (quotient root rest) ≡ last before rest
+last-quotient before root [] _ = refl
+last-quotient before root [ b ] small = ap (bit_xor b) (zero-times root small) ∙ bit_xor-zero b
+last-quotient before root (b ∷ c ∷ rest) small =
+    last-quotient (evaluate (b ∷ c ∷ rest) root) root (c ∷ rest) small
+
+cancel-first : (a p q : ℕ) → bit_xor (bit_xor a p) (bit_xor a q) ≡ bit_xor p q
+cancel-first a p q =
+    swap a p a q ∙ ap (λ it. bit_xor it (bit_xor p q)) (bit_xor_self a) ∙ zero-bit_xor (bit_xor p q)
+
+-- Dividing gives it back, with x times everything.
+divided : (rest : List ℕ) (x root : ℕ)
+    → AreBytes rest
+    → x < 256
+    → root < 256
+    → bit_xor (times (evaluate rest x) x) (times (evaluate rest root) root)
+      ≡ times (bit_xor x root) (evaluate (quotient root rest) x)
+divided [] x root _ small small-root =
+    ap (λ it. bit_xor it (times 0 root)) (zero-times x small)
+    ∙ ap (bit_xor 0) (zero-times root small-root)
+    ∙ sym (times-zero (bit_xor x root))
+divided (b ∷ rest) x root are small small-root =
+    let d = bit_xor x root in
+    let small-d = sum-small x root small small-root in
+    let here = evaluate (b ∷ rest) x in
+    let there = evaluate (b ∷ rest) root in
+    let small-here = evaluate-small (b ∷ rest) x are small in
+    let small-there = evaluate-small (b ∷ rest) root are small-root in
+    let q = evaluate (quotient root rest) x in
+    let small-q =
+      evaluate-small (quotient root rest) x (quotient-bytes root rest small-root are.1) small in
+    let differ : bit_xor here there ≡ times d q =
+      cancel-first b (times (evaluate rest x) x) (times (evaluate rest root) root)
+      ∙ divided rest x root are.1 small small-root in
+    let first : here ≡ bit_xor (times d q) there =
+      sym (bit_xor-zero here)
+      ∙ ap (bit_xor here) (sym (bit_xor_self there))
+      ∙ sym (bit_xor_assoc here there there)
+      ∙ ap (λ it. bit_xor it there) differ in
+    ap (λ it. bit_xor (times it x) (times there root)) first
+    ∙ ap (λ it. bit_xor it (times there root))
+        (times-add-left (times d q) there x (times-small d q small-d small-q) small-there)
+    ∙ bit_xor_assoc (times (times d q) x) (times there x) (times there root)
+    ∙ ap (bit_xor (times (times d q) x))
+        (sym (times-add-right there x root small-there small small-root))
+    ∙ ap (λ it. bit_xor it (times there d)) (times_assoc d q x small-d small-q)
+    ∙ ap (bit_xor (times d (times q x))) (times_comm there d small-there small-d)
+    ∙ sym (times-add-right d (times q x) there small-d (times-small q x small-q small) small-there)
+    ∙ ap (times d) (bit_xor_comm (times q x) there)
+
+-- So another root is one of the quotient.
+root-of-quotient : (a : ℕ) (rest : List ℕ) (x root : ℕ)
+    → AreBytes rest
+    → x < 256
+    → root < 256
+    → x ≢ root
+    → evaluate (a ∷ rest) x ≡ 0
+    → evaluate (a ∷ rest) root ≡ 0
+    → evaluate (quotient root rest) x ≡ 0
+root-of-quotient a rest x root are small small-root differ is-root is-root-too =
+    go (evaluate (quotient root rest) x) refl
+  where
+    product : times (bit_xor x root) (evaluate (quotient root rest) x) ≡ 0
+    product =
+        sym (divided rest x root are small small-root)
+        ∙ sym (cancel-first a (times (evaluate rest x) x) (times (evaluate rest root) root))
+        ∙ ap (λ it. bit_xor it (evaluate (a ∷ rest) root)) is-root
+        ∙ ap (bit_xor 0) is-root-too
+
+    go : (value : ℕ) → evaluate (quotient root rest) x ≡ value → value ≡ 0
+    go zero _ = refl
+    go (suc value) is = absurd (
+        times-not-zero (bit_xor x root) (evaluate (quotient root rest) x)
+          (sum-small x root small small-root)
+          (evaluate-small (quotient root rest) x (quotient-bytes root rest small-root are) small)
+          (λ same. differ (same-of-zero-sum x root same))
+          (λ none. absurd (omega only (sym is ∙ none))) product)
+
+-- How many of the first powers of 2 are roots.
+abbrev pub roots : (polynomial : List ℕ) (count : ℕ) → ℕ
+roots _ zero = 0
+roots polynomial (suc count) =
+    cond (eqb (evaluate polynomial (power count)) 0) 1 0 + roots polynomial count
+
+roots-divide : (a : ℕ) (rest : List ℕ) (place count : ℕ)
+    → AreBytes rest
+    → place < 255
+    → count ≤ place
+    → evaluate (a ∷ rest) (power place) ≡ 0
+    → roots (a ∷ rest) count ≤ roots (quotient (power place) rest) count
+roots-divide a rest place zero _ _ _ _ = omega
+roots-divide a rest place (suc count) are small below is-root =
+    go (eqb (evaluate (a ∷ rest) (power count)) 0) refl
+      (roots-divide a rest place count are small omega is-root)
+  where
+    go : (here : Bool)
+        → eqb (evaluate (a ∷ rest) (power count)) 0 ≡ here
+        → roots (a ∷ rest) count ≤ roots (quotient (power place) rest) count
+        → cond here 1 0 + roots (a ∷ rest) count ≤ roots (quotient (power place) rest) (suc count)
+    go true is before =
+        let q = quotient (power place) rest in
+        let too : evaluate q (power count) ≡ 0 =
+          root-of-quotient a rest (power count) (power place) are (power-small count)
+            (power-small place)
+            (λ same. absurd (omega only (power-injective count place omega small same, below)))
+            (grind only is) is-root in
+        let one : cond (eqb (evaluate q (power count)) 0) 1 0 ≡ 1 =
+          ap (λ (it : ℕ). cond {A = ℕ} (eqb it 0) 1 0) too in
+        omega only (before, one)
+    go false _ before = omega only before
+
+pub roots-few : (polynomial : List ℕ) (count : ℕ)
+    → AreBytes polynomial
+    → last 0 polynomial ≢ 0
+    → count ≤ 255
+    → roots polynomial count < length polynomial
+roots-few [] count _ some _ = absurd (some refl)
+roots-few (a ∷ rest) zero _ _ _ = omega
+roots-few (a ∷ rest) (suc count) are some few =
+    go rest are some (eqb (evaluate (a ∷ rest) (power count)) 0) refl
+      (roots-few (a ∷ rest) count are some omega)
+      λ b more are-more some-more.
+        roots-few (quotient (power count) (b ∷ more)) count
+          (quotient-bytes (power count) (b ∷ more) (power-small count) are-more)
+          (λ none.
+            some-more (sym (last-quotient 0 (power count) (b ∷ more) (power-small count)) ∙ none))
+          omega
+  where
+    go : (rest : List ℕ)
+        → AreBytes (a ∷ rest)
+        → last a rest ≢ 0
+        → (here : Bool) → eqb (evaluate (a ∷ rest) (power count)) 0 ≡ here
+        → roots (a ∷ rest) count < suc (length rest)
+        → ((b : ℕ) (more : List ℕ)
+            → AreBytes (b ∷ more)
+            → last b more ≢ 0
+            → roots (quotient (power count) (b ∷ more)) count
+              < length (quotient (power count) (b ∷ more)))
+        → cond here 1 0 + roots (a ∷ rest) count < suc (length rest)
+    go rest _ _ false _ before _ = omega only before
+    go [] are some true is _ _ = absurd (some (
+          sym (bit_xor-zero a)
+          ∙ ap (bit_xor a) (sym (zero-times (power count) (power-small count)))
+          ∙ grind only is))
+    go (b ∷ more) are some true is _ further =
+        let fewer = further b more are.1 some in
+        let divide =
+          roots-divide a (b ∷ more) count count are.1 (omega only few) omega (grind only is) in
+        omega only (fewer, divide, length-quotient (power count) (b ∷ more))

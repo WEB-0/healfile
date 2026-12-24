@@ -1,0 +1,507 @@
+-- `fill` gives the codeword that fits, if there is one, and nothing else.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.crate.proofs.DistanceLaws use
+    raise-one, same-of-zero-sum, thin, thin-valid, value-first
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use IsCodeword, is_codeword, value
+from Rattle.coilmend.specs.Field use inverse, power, times
+from Rattle.coilmend.specs.Gaps use Fits, fill, filled, gaps_of, if_codeword, missing, total, weight
+from Rattle.coilmend.specs.Lemmas.Code use append-bytes, last-or-before, true-of-codeword
+from Rattle.coilmend.specs.Lemmas.Field use
+    one-times, power-injective, power-small, sum-small, times-cancel, times-not-zero, times-one,
+    times-small, times-zero, times_assoc, times_comm, zero-times
+from native.Bits use bit_xor-zero, bit_xor_assoc, bit_xor_comm, bit_xor_self, zero-bit_xor
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The test for a codeword is right.
+
+both : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+both true true _ = (refl, refl)
+both true false holds = absurd cc
+both false _ holds = absurd cc
+
+pub codeword-of-true :
+    (count : ℕ) (word : List ℕ) → is_codeword count word ≡ true → IsCodeword count word
+codeword-of-true zero word _ i small = absurd omega
+codeword-of-true (suc count) word holds i small =
+    let parts = both (is_codeword count word) (eqb (value word (power count)) 0) holds in
+    last-or-before i count small (λ same. ap (λ j. value word (power j)) same ∙ grind only parts.1)
+      λ less. codeword-of-true count word parts.0 i less
+
+codeword-same : (count : ℕ) (a b : List ℕ) → a ≡ b → IsCodeword count a → IsCodeword count b
+codeword-same count a b same valid i small =
+    ap (λ word. value word (power i)) (sym same) ∙ valid i small
+
+-- Whatever is filled in fits, and the last test makes sure that it is a codeword.
+
+fits-filled : (whole : List (Option ℕ)) (gaps : List ℕ) (torn : List (Option ℕ))
+    → Fits torn (filled whole gaps torn)
+fits-filled whole gaps [] = record {}
+fits-filled whole gaps (none ∷ rest) = fits-filled whole gaps rest
+fits-filled whole gaps (some byte ∷ rest) = (refl, fits-filled whole gaps rest)
+
+of-guard : (refused : Bool) (answer : Option (List ℕ)) (word : List ℕ)
+    → cond refused none answer ≡ some word
+    → answer ≡ some word
+of-guard true answer word is = absurd cc
+of-guard false answer word is = is
+
+of-test : (holds : Bool) (found word : List ℕ)
+    → cond holds (some found) none ≡ some word
+    → (holds ≡ true) × (found ≡ word)
+of-test true found word is = (refl, cc)
+of-test false found word is = absurd cc
+
+fits-same : (torn : List (Option ℕ)) (a b : List ℕ) → a ≡ b → Fits torn a → Fits torn b
+fits-same [] [] [] _ fits = fits
+fits-same [] [] (_ ∷ _) same _ = absurd cc
+fits-same [] (_ ∷ _) b _ fits = absurd fits
+fits-same (_ ∷ _) [] b _ fits = absurd fits
+fits-same (_ ∷ _) (_ ∷ _) [] same _ = absurd cc
+fits-same (none ∷ torn) (x ∷ a) (y ∷ b) same fits = fits-same torn a b cc fits
+fits-same (some byte ∷ torn) (x ∷ a) (y ∷ b) same fits = (fits.0 ∙ cc, fits-same torn a b cc fits.1)
+
+pub fill-sound : (count : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → fill count torn ≡ some word
+    → Fits torn word × IsCodeword count word
+fill-sound count torn word is =
+    let gaps = gaps_of torn in
+    let found = filled torn gaps torn in
+    let tested = of-test (is_codeword count found) found word (
+      of-guard (ltb 255 (length torn) || ltb count (length gaps)) (if_codeword count found) word
+        is) in
+    (fits-same torn found word tested.1 (fits-filled torn gaps torn),
+      codeword-same count found word tested.1 (codeword-of-true count found tested.0))
+
+-- The factors.
+
+pub weight-small :
+    (gaps : List ℕ) (skipped at : ℕ) → AreBytes gaps → at < 256 → weight gaps skipped at < 256
+weight-small [] skipped at _ _ = omega
+weight-small (place ∷ rest) skipped at are small =
+    times-small (cond (eqb place skipped) 1 (bit_xor at place)) (weight rest skipped at)
+      (go (eqb place skipped)) (weight-small rest skipped at are.1 small)
+  where
+    go : (same : Bool) → cond same 1 (bit_xor at place) < 256
+    go true = omega
+    go false = sum-small at place small are.0
+
+abbrev pub has : (place : ℕ) → List ℕ → Bool
+has _ [] = false
+has place (other ∷ rest) = eqb place other || has place rest
+
+pub weight-gap : (gaps : List ℕ) (skipped at : ℕ)
+    → AreBytes gaps
+    → at < 256
+    → has at gaps ≡ true
+    → at ≢ skipped
+    → weight gaps skipped at ≡ 0
+weight-gap [] skipped at _ _ there _ = absurd cc
+weight-gap (place ∷ rest) skipped at are small there differ =
+    go (λ there. weight-gap rest skipped at are.1 small there differ) (eqb at place) refl
+  where
+    go :
+        (has at rest ≡ true → weight rest skipped at ≡ 0)
+        → (here : Bool) → eqb at place ≡ here
+        → times (cond (eqb place skipped) 1 (bit_xor at place)) (weight rest skipped at) ≡ 0
+    go _ true is =
+        let same : place ≡ at = grind only is in
+        let other : eqb place skipped ≡ false = grind only (same, differ) in
+        ap (λ test. times (cond test 1 (bit_xor at place)) (weight rest skipped at)) other
+        ∙ ap (λ it. times (bit_xor at it) (weight rest skipped at)) same
+        ∙ ap (λ sum. times sum (weight rest skipped at)) (bit_xor_self at)
+        ∙ zero-times (weight rest skipped at) (weight-small rest skipped at are.1 small)
+    go further false is =
+        ap (times (cond (eqb place skipped) 1 (bit_xor at place)))
+          (further (grind only (there, is)))
+        ∙ times-zero (cond (eqb place skipped) 1 (bit_xor at place))
+
+weight-skipped :
+    (gaps : List ℕ) (skipped : ℕ) → AreBytes gaps → skipped < 256 → weight gaps skipped skipped ≢ 0
+weight-skipped [] skipped _ _ = λ none. absurd omega
+weight-skipped (place ∷ rest) skipped are small =
+    times-not-zero (cond (eqb place skipped) 1 (bit_xor skipped place))
+      (weight rest skipped skipped) (small-factor (eqb place skipped))
+      (weight-small rest skipped skipped are.1 small) (some-factor (eqb place skipped) refl)
+      (weight-skipped rest skipped are.1 small)
+  where
+    small-factor : (same : Bool) → cond same 1 (bit_xor skipped place) < 256
+    small-factor true = omega
+    small-factor false = sum-small skipped place small are.0
+
+    some-factor : (same : Bool) → eqb place skipped ≡ same → cond same 1 (bit_xor skipped place) ≢ 0
+    some-factor true _ = λ none. absurd omega
+    some-factor false is =
+        λ none. let same = same-of-zero-sum skipped place none in absurd (grind only (is, same))
+
+-- The word with each byte times its factor. It loses a root for each gap but the skipped one.
+
+abbrev pub weigh : (gaps : List ℕ) (skipped : ℕ) → List ℕ → List ℕ
+weigh _ _ [] = []
+weigh gaps skipped (byte ∷ rest) =
+    times (weight gaps skipped (power (length rest))) byte ∷ weigh gaps skipped rest
+
+pub length-weigh :
+    (gaps : List ℕ) (skipped : ℕ) (word : List ℕ) → length (weigh gaps skipped word) ≡ length word
+length-weigh gaps skipped [] = refl
+length-weigh gaps skipped (byte ∷ rest) = omega (length-weigh gaps skipped rest)
+
+pub weigh-bytes : (gaps : List ℕ) (skipped : ℕ) (word : List ℕ)
+    → AreBytes gaps
+    → AreBytes word
+    → AreBytes (weigh gaps skipped word)
+weigh-bytes gaps skipped [] _ _ = record {}
+weigh-bytes gaps skipped (byte ∷ rest) are are-word =
+    (times-small (weight gaps skipped (power (length rest))) byte
+        (weight-small gaps skipped (power (length rest)) are (power-small (length rest)))
+        are-word.0,
+      weigh-bytes gaps skipped rest are are-word.1)
+
+weigh-none : (skipped : ℕ) (word : List ℕ) → AreBytes word → weigh [] skipped word ≡ word
+weigh-none skipped [] _ = refl
+weigh-none skipped (byte ∷ rest) are =
+    ap (λ first. first ∷ weigh [] skipped rest) (one-times byte are.0)
+    ∙ ap (λ more. byte ∷ more) (weigh-none skipped rest are.1)
+
+weigh-skipped : (place : ℕ) (gaps : List ℕ) (skipped : ℕ) (word : List ℕ)
+    → AreBytes gaps
+    → eqb place skipped ≡ true
+    → weigh (place ∷ gaps) skipped word ≡ weigh gaps skipped word
+weigh-skipped place gaps skipped [] _ _ = refl
+weigh-skipped place gaps skipped (byte ∷ rest) are is =
+    let at = power (length rest) in
+    let small = weight-small gaps skipped at are (power-small (length rest)) in
+    ap (λ first. first ∷ weigh (place ∷ gaps) skipped rest)
+      (ap (λ test. times (times (cond test 1 (bit_xor at place)) (weight gaps skipped at)) byte) is
+        ∙ ap (λ factor. times factor byte) (one-times (weight gaps skipped at) small))
+    ∙ ap (λ more. times (weight gaps skipped at) byte ∷ more)
+        (weigh-skipped place gaps skipped rest are is)
+
+weigh-thin : (place : ℕ) (gaps : List ℕ) (skipped : ℕ) (word : List ℕ)
+    → place < 256
+    → AreBytes gaps
+    → eqb place skipped ≡ false
+    → weigh (place ∷ gaps) skipped word ≡ thin place (weigh gaps skipped word)
+weigh-thin place gaps skipped [] _ _ _ = refl
+weigh-thin place gaps skipped (byte ∷ rest) small are is =
+    let at = power (length rest) in
+    let small-at = power-small (length rest) in
+    let factor = weight gaps skipped at in
+    let first : times (weight (place ∷ gaps) skipped at) byte
+        ≡ times (bit_xor (power (length (weigh gaps skipped rest))) place) (times factor byte) =
+      ap (λ test. times (times (cond test 1 (bit_xor at place)) factor) byte) is
+      ∙ times_assoc (bit_xor at place) factor byte (sum-small at place small-at small)
+          (weight-small gaps skipped at are small-at)
+      ∙ ap (λ n. times (bit_xor (power n) place) (times factor byte))
+          (sym (length-weigh gaps skipped rest)) in
+    ap (λ it. it ∷ weigh (place ∷ gaps) skipped rest) first
+    ∙ ap
+        (λ more.
+          times (bit_xor (power (length (weigh gaps skipped rest))) place) (times factor byte)
+          ∷ more)
+        (weigh-thin place gaps skipped rest small are is)
+
+abbrev pub others : (gaps : List ℕ) (skipped : ℕ) → ℕ
+others [] _ = 0
+others (place ∷ rest) skipped = cond (eqb place skipped) 0 1 + others rest skipped
+
+others-all : (gaps : List ℕ) (skipped : ℕ) → others gaps skipped ≤ length gaps
+others-all [] skipped = omega
+others-all (place ∷ rest) skipped = grind (others-all rest skipped)
+
+others-fewer :
+    (gaps : List ℕ) (skipped : ℕ) → has skipped gaps ≡ true → others gaps skipped < length gaps
+others-fewer [] skipped there = absurd cc
+others-fewer (place ∷ rest) skipped there =
+    grind (others-all rest skipped, others-fewer rest skipped)
+
+pub weigh-valid : (gaps : List ℕ) (skipped count : ℕ) (word : List ℕ)
+    → AreBytes gaps
+    → AreBytes word
+    → IsCodeword (others gaps skipped + count) word
+    → IsCodeword count (weigh gaps skipped word)
+weigh-valid [] skipped count word _ are valid =
+    codeword-same count word (weigh [] skipped word) (sym (weigh-none skipped word are))
+      λ i small. valid i omega
+weigh-valid (place ∷ rest) skipped count word are-gaps are valid =
+    go (λ more. weigh-valid rest skipped more word are-gaps.1 are) (eqb place skipped) refl
+  where
+    go :
+        ((more : ℕ)
+          → IsCodeword (others rest skipped + more) word
+          → IsCodeword more (weigh rest skipped word))
+        → (same : Bool) → eqb place skipped ≡ same
+        → IsCodeword count (weigh (place ∷ rest) skipped word)
+    go further true is =
+        codeword-same count (weigh rest skipped word) (weigh (place ∷ rest) skipped word)
+          (sym (weigh-skipped place rest skipped word are-gaps.1 is))
+          (further count λ i small. valid i (grind only (is, small)))
+    go further false is =
+        codeword-same count (thin place (weigh rest skipped word))
+          (weigh (place ∷ rest) skipped word)
+          (sym (weigh-thin place rest skipped word are-gaps.0 are-gaps.1 is))
+          (thin-valid count place (weigh rest skipped word) are-gaps.0
+            (weigh-bytes rest skipped word are-gaps.1 are)
+            (further (suc count) λ i small. valid i (grind only (is, small))))
+
+-- What the factors add up to: the bytes that are there, and the one that is missing at the skipped place.
+
+value-one : (byte : ℕ) (rest : List ℕ)
+    → byte < 256
+    → AreBytes rest
+    → value (byte ∷ rest) 1 ≡ bit_xor byte (value rest 1)
+value-one byte rest small are =
+    value-first byte rest 1 omega small are
+    ∙ ap (λ a. bit_xor (times byte a) (value rest 1)) (raise-one (length rest))
+    ∙ ap (λ a. bit_xor a (value rest 1)) (times-one byte small)
+
+abbrev gap_byte : (after : ℕ) → List (Option ℕ) → List ℕ → ℕ
+gap_byte _ [] _ = 0
+gap_byte _ (_ ∷ _) [] = 0
+gap_byte after (none ∷ torn) (byte ∷ word) =
+    cond (eqb (length torn) after) byte (gap_byte after torn word)
+gap_byte after (some _ ∷ torn) (_ ∷ word) = gap_byte after torn word
+
+gap_byte-outside : (after : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → length torn ≤ after
+    → gap_byte after torn word ≡ 0
+gap_byte-outside after [] word _ = refl
+gap_byte-outside after (_ ∷ _) [] _ = refl
+gap_byte-outside after (none ∷ torn) (byte ∷ word) outside =
+    grind (gap_byte-outside after torn word)
+gap_byte-outside after (some _ ∷ torn) (byte ∷ word) outside =
+    gap_byte-outside after torn word omega
+
+gap_byte-small : (after : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → AreBytes word
+    → gap_byte after torn word < 256
+gap_byte-small after [] word _ = omega
+gap_byte-small after (_ ∷ _) [] _ = omega
+gap_byte-small after (none ∷ torn) (byte ∷ word) are =
+    grind (gap_byte-small after torn word, are.0, are.1)
+gap_byte-small after (some _ ∷ torn) (byte ∷ word) are = gap_byte-small after torn word are.1
+
+pub fits-length :
+    (torn : List (Option ℕ)) (word : List ℕ) → Fits torn word → length torn ≡ length word
+fits-length [] [] _ = refl
+fits-length [] (_ ∷ _) fits = absurd fits
+fits-length (_ ∷ _) [] fits = absurd fits
+fits-length (none ∷ torn) (_ ∷ word) fits = omega (fits-length torn word fits)
+fits-length (some _ ∷ torn) (_ ∷ word) fits = omega (fits-length torn word fits.1)
+
+abbrev pub Covers : List ℕ → List (Option ℕ) → Type 0
+Covers _ [] = Unit {0}
+Covers gaps (none ∷ rest) = (has (power (length rest)) gaps ≡ true) × Covers gaps rest
+Covers gaps (some _ ∷ rest) = Covers gaps rest
+
+past : (a t g : ℕ) → bit_xor a (bit_xor t g) ≡ bit_xor (bit_xor t a) g
+past a t g = sym (bit_xor_assoc a t g) ∙ ap (λ sum. bit_xor sum g) (bit_xor_comm a t)
+
+weigh-sum : (gaps : List ℕ) (after : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → AreBytes gaps
+    → AreBytes word
+    → Fits torn word
+    → Covers gaps torn
+    → length torn ≤ 255
+    → after < 255
+    → value (weigh gaps (power after) word) 1
+      ≡ bit_xor
+          (total gaps (power after) torn)
+          (times (weight gaps (power after) (power after)) (gap_byte after torn word))
+weigh-sum gaps after [] [] _ _ _ _ _ _ =
+    sym (ap (bit_xor 0) (times-zero (weight gaps (power after) (power after))))
+weigh-sum gaps after [] (_ ∷ _) _ _ fits _ _ _ = absurd fits
+weigh-sum gaps after (_ ∷ _) [] _ _ fits _ _ _ = absurd fits
+weigh-sum gaps after (none ∷ torn) (byte ∷ word) are-gaps are fits covers short inside =
+    let s = power after in
+    let own = weight gaps s s in
+    let rest = total gaps s torn in
+    let at = power (length word) in
+    let same = fits-length torn word fits in
+    let small-at = weight-small gaps s at are-gaps (power-small (length word)) in
+    let first =
+      value-one (times (weight gaps s at) byte) (weigh gaps s word)
+        (times-small (weight gaps s at) byte small-at are.0)
+        (weigh-bytes gaps s word are-gaps are.1) in
+    let further = weigh-sum gaps after torn word are-gaps are.1 fits covers.1 omega inside in
+    first ∙ ap (bit_xor (times (weight gaps s at) byte)) further ∙ go (eqb (length torn) after) refl
+  where
+    go : (here : Bool)
+        → eqb (length torn) after ≡ here
+        → bit_xor (times (weight gaps (power after) (power (length word))) byte) (
+            bit_xor
+              (total gaps (power after) torn)
+              (times (weight gaps (power after) (power after)) (gap_byte after torn word)))
+          ≡ bit_xor (total gaps (power after) torn) (
+              times
+                (weight gaps (power after) (power after))
+                (cond here byte (gap_byte after torn word)))
+    go true is =
+        let place : length word ≡ after = grind only (is, fits-length torn word fits) in
+        ap
+          (λ n. bit_xor (times (weight gaps (power after) (power n)) byte) (
+            bit_xor (total gaps (power after) torn)
+              (times (weight gaps (power after) (power after)) (gap_byte after torn word))))
+          place
+        ∙ ap
+            (λ b. bit_xor (times (weight gaps (power after) (power after)) byte) (
+              bit_xor (total gaps (power after) torn)
+                (times (weight gaps (power after) (power after)) b)))
+            (gap_byte-outside after torn word (omega only (place, fits-length torn word fits)))
+        ∙ ap
+            (λ none.
+              bit_xor (times (weight gaps (power after) (power after)) byte)
+                (bit_xor (total gaps (power after) torn) none))
+            (times-zero (weight gaps (power after) (power after)))
+        ∙ ap (bit_xor (times (weight gaps (power after) (power after)) byte))
+            (bit_xor-zero (total gaps (power after) torn))
+        ∙ bit_xor_comm (times (weight gaps (power after) (power after)) byte)
+            (total gaps (power after) torn)
+    go false is =
+        let same = fits-length torn word fits in
+        let there = ap (λ n. has (power n) gaps) (sym same) ∙ covers.0 in
+        let differ : power (length word) ≢ power after = λ equal.
+          let place = power-injective (length word) after (omega only (same, short)) inside equal in
+          absurd (grind only (is, same, place)) in
+        let gone =
+          weight-gap gaps (power after) (power (length word)) are-gaps (power-small (length word))
+            there differ in
+        let rest =
+          bit_xor (total gaps (power after) torn)
+            (times (weight gaps (power after) (power after)) (gap_byte after torn word)) in
+        ap (λ factor. bit_xor (times factor byte) rest) gone
+        ∙ ap (λ none. bit_xor none rest) (zero-times byte are.0)
+        ∙ zero-bit_xor rest
+weigh-sum gaps after (some there ∷ torn) (byte ∷ word) are-gaps are fits covers short inside =
+    let s = power after in
+    let at = power (length word) in
+    let same = fits-length torn word fits.1 in
+    let small-at = weight-small gaps s at are-gaps (power-small (length word)) in
+    let product = times (weight gaps s at) byte in
+    let first =
+      value-one product (weigh gaps s word) (times-small (weight gaps s at) byte small-at are.0)
+        (weigh-bytes gaps s word are-gaps are.1) in
+    let further = weigh-sum gaps after torn word are-gaps are.1 fits.1 covers omega inside in
+    let turned : product ≡ times there (weight gaps s (power (length torn))) =
+      times_comm (weight gaps s at) byte small-at are.0
+      ∙ ap (λ b. times b (weight gaps s at)) (sym fits.0)
+      ∙ ap (λ n. times there (weight gaps s (power n))) (sym same) in
+    let own = times (weight gaps s s) (gap_byte after torn word) in
+    first
+    ∙ ap (bit_xor product) further
+    ∙ past product (total gaps s torn) own
+    ∙ ap (λ a. bit_xor (bit_xor (total gaps s torn) a) own) turned
+
+-- The gaps that `gaps_of` finds are all of them.
+
+has-left :
+    (place : ℕ) (left right : List ℕ) → has place left ≡ true → has place (left ++ right) ≡ true
+has-left place [] right there = absurd cc
+has-left place (other ∷ left) right there = grind (has-left place left right)
+
+has-last : (place : ℕ) (left : List ℕ) → has place (left ++ [ place ]) ≡ true
+has-last place [] = grind
+has-last place (other ∷ left) = grind (has-last place left)
+
+covers-more :
+    (gaps more : List ℕ) (torn : List (Option ℕ)) → Covers gaps torn → Covers (gaps ++ more) torn
+covers-more gaps more [] _ = record {}
+covers-more gaps more (none ∷ rest) covers =
+    (has-left (power (length rest)) gaps more covers.0, covers-more gaps more rest covers.1)
+covers-more gaps more (some _ ∷ rest) covers = covers-more gaps more rest covers
+
+pub covers-own : (torn : List (Option ℕ)) → Covers (gaps_of torn) torn
+covers-own [] = record {}
+covers-own (none ∷ rest) = (has-last (power (length rest)) (gaps_of rest),
+    covers-more (gaps_of rest) [ power (length rest) ] rest (covers-own rest))
+covers-own (some _ ∷ rest) = covers-own rest
+
+pub gaps-bytes : (torn : List (Option ℕ)) → AreBytes (gaps_of torn)
+gaps-bytes [] = record {}
+gaps-bytes (none ∷ rest) =
+    append-bytes (gaps_of rest) [ power (length rest) ] (gaps-bytes rest)
+      (power-small (length rest), record {})
+gaps-bytes (some _ ∷ rest) = gaps-bytes rest
+
+missing-is : (count : ℕ) (torn : List (Option ℕ)) (word : List ℕ) (after : ℕ)
+    → AreBytes word
+    → Fits torn word
+    → IsCodeword count word
+    → length torn ≤ 255
+    → length (gaps_of torn) ≤ count
+    → after < length torn
+    → has (power after) (gaps_of torn) ≡ true
+    → missing torn (gaps_of torn) (power after) ≡ gap_byte after torn word
+missing-is count torn word after are fits valid short few inside there =
+    let gaps = gaps_of torn in
+    let s = power after in
+    let own = weight gaps s s in
+    let byte = gap_byte after torn word in
+    let are-gaps = gaps-bytes torn in
+    let fewer = others-fewer gaps s there in
+    let none : value (weigh gaps s word) 1 ≡ 0 =
+      weigh-valid gaps s 1 word are-gaps are (λ i small. valid i (omega only (small, fewer, few))) 0
+        omega in
+    let sum = weigh-sum gaps after torn word are-gaps are fits (covers-own torn) short omega in
+    let all : total gaps s torn ≡ times own byte =
+      same-of-zero-sum (total gaps s torn) (times own byte) (sym sum ∙ none) in
+    ap (λ a. times a (inverse own)) all
+    ∙ times-cancel own byte (weight-small gaps s s are-gaps (power-small after))
+        (gap_byte-small after torn word are) (weight-skipped gaps s are-gaps (power-small after))
+
+if-same : (n a b : ℕ) → cond (eqb n n) a b ≡ a
+if-same n a b = grind
+
+if-less : (n m a b : ℕ) → m < n → cond (eqb n m) a b ≡ b
+if-less n m a b less = grind
+
+filled-is : (whole : List (Option ℕ)) (gaps : List ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → Fits torn word
+    → Covers gaps torn
+    → ((after : ℕ)
+        → after < length torn
+        → has (power after) gaps ≡ true
+        → missing whole gaps (power after) ≡ gap_byte after torn word)
+    → filled whole gaps torn ≡ word
+filled-is whole gaps [] [] _ _ _ = refl
+filled-is whole gaps [] (_ ∷ _) fits _ _ = absurd fits
+filled-is whole gaps (_ ∷ _) [] fits _ _ = absurd fits
+filled-is whole gaps (none ∷ torn) (byte ∷ word) fits covers right =
+    let here : missing whole gaps (power (length torn)) ≡ byte =
+      right (length torn) omega covers.0
+      ∙ if-same (length torn) byte (gap_byte (length torn) torn word) in
+    ap (λ first. first ∷ filled whole gaps torn) here
+    ∙ ap (λ rest. byte ∷ rest)
+        (filled-is whole gaps torn word fits covers.1 λ after inside there.
+          right after omega there
+          ∙ if-less (length torn) after byte (gap_byte after torn word) inside)
+filled-is whole gaps (some there ∷ torn) (byte ∷ word) fits covers right =
+    ap (λ first. first ∷ filled whole gaps torn) fits.0
+    ∙ ap (λ rest. byte ∷ rest)
+        (filled-is whole gaps torn word fits.1 covers λ after inside. right after omega)
+
+-- If a codeword fits, it is what `fill` gives. So no other one fits.
+pub fill-complete : (count : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → AreBytes word
+    → Fits torn word
+    → IsCodeword count word
+    → length torn ≤ 255
+    → length (gaps_of torn) ≤ count
+    → fill count torn ≡ some word
+fill-complete count torn word are fits valid short few =
+    let gaps = gaps_of torn in
+    let found : filled torn gaps torn ≡ word =
+      filled-is torn gaps torn word fits (covers-own torn)
+        λ after. missing-is count torn word after are fits valid short few in
+    let allowed : (ltb 255 (length torn) || ltb count (length gaps)) ≡ false =
+      grind only (short, few) in
+    ap (λ test. cond test none (if_codeword count (filled torn gaps torn))) allowed
+    ∙ ap (if_codeword count) found
+    ∙ ap (λ test. cond test (some word) none) (true-of-codeword count word valid)

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""protect / restore: a file that survives damage. Unproved helper in the format of ../FORMAT.md and ../math/src/Heal.antt.
+
+  python3 heal.py protect < photo.jpg  > photo.heal
+  python3 heal.py restore < photo.heal > photo.jpg      (exit 2 and no output if there is too much damage)
+
+A word is 223 bytes of the file and 32 bytes for repair. There are n = size // 223 + 1 words, side by side:
+byte p of the output belongs to word p % n. After the file come a byte 1 and zeros, up to 223 * n bytes.
+The bytes for repair are a Reed-Solomon code over GF(256), polynomial 0x11d, with the roots 2^0 to 2^31.
+"""
+import sys
+
+SIZE, CHECKS = 223, 32
+EXP, LOG, x = [0] * 510, [0] * 256, 1
+for i in range(255):
+    EXP[i] = EXP[i + 255] = x
+    LOG[x] = i
+    x = x << 1 ^ (0x11d if x > 127 else 0)
+def mul(a, b): return EXP[LOG[a] + LOG[b]] if a and b else 0
+def inv(a): return EXP[255 - LOG[a]]
+TIMES = [bytes(mul(a, b) for b in range(256)) for a in range(256)]           # TIMES[a] maps b to a * b
+def xor(a, b): return (int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).to_bytes(len(a), "big")
+
+def generator(checks):
+    g = [1]
+    for i in range(checks):
+        g = [a ^ mul(b, EXP[i]) for a, b in zip(g + [0], [0] + g)]
+    return g[1:]                                                              # highest first, the leading 1 left out
+
+def protect(file, size=SIZE, checks=CHECKS):
+    n = len(file) // size + 1
+    body = file + b"\1" + bytes(size * n - len(file) - 1)
+    g, state = generator(checks), [bytes(n)] * checks
+    for row in range(size):                                                   # one byte of every word at a time
+        first = xor(state[0], body[row * n:(row + 1) * n])
+        state = [xor(s, first.translate(TIMES[c])) for s, c in zip(state[1:] + [bytes(n)], g)]
+    return body + b"".join(state)
+
+def mend(word, S, checks):
+    """The wrong places and what to add there, or None. S: the values of the word at the roots."""
+    L, B, l, m, b = [1] + [0] * checks, [1] + [0] * checks, 0, 1, 1            # Berlekamp and Massey
+    for i in range(checks):
+        d = S[i]
+        for j in range(1, l + 1): d ^= mul(L[j], S[i - j])
+        if not d: m += 1; continue
+        q, old = mul(d, inv(b)), L[:]
+        for j in range(checks + 1 - m): L[j + m] ^= mul(q, B[j])
+        if 2 * l <= i: l, B, b, m = i + 1 - l, old, d, 1
+        else: m += 1
+    if 2 * l > checks: return None
+    height, places = len(word), []
+    for e in range(height):                                                   # e: how many places before the last
+        v, back = 0, (255 - e) % 255
+        for j in range(l, -1, -1): v = mul(v, EXP[back]) ^ L[j]
+        if v == 0: places.append(e)
+    if len(places) != l: return None
+    M = [[EXP[e * i % 255] for e in places] + [S[i]] for i in range(l)]        # sum of error * root^e = S
+    for c in range(l):
+        p = next((r for r in range(c, l) if M[r][c]), None)
+        if p is None: return None
+        M[c], M[p] = M[p], M[c]
+        q = inv(M[c][c]); M[c] = [mul(q, a) for a in M[c]]
+        for r in range(l):
+            if r != c and M[r][c]:
+                f = M[r][c]; M[r] = [a ^ mul(f, b) for a, b in zip(M[r], M[c])]
+    fixes = [(height - 1 - e, M[k][l]) for k, e in enumerate(places)]
+    for i in range(checks):                                                   # the mended word has to be valid
+        v = S[i]
+        for e, (_, a) in zip(places, fixes): v ^= mul(a, EXP[e * i % 255])
+        if v: return None
+    return fixes
+
+def restore(stored, size=SIZE, checks=CHECKS):
+    height = size + checks
+    n = len(stored) // height
+    if n == 0 or len(stored) != n * height: return None
+    rows, values = [stored[r * n:(r + 1) * n] for r in range(height)], []
+    for i in range(checks):
+        v = bytes(n)
+        for row in rows: v = xor(v.translate(TIMES[EXP[i]]), row)
+        values.append(v)
+    body = bytearray(stored[:size * n])
+    for w in range(n):
+        S = [v[w] for v in values]
+        if any(S):
+            fixes = mend(stored[w::n], S, checks)
+            if fixes is None: return None
+            for place, add in fixes:
+                if place < size: body[place * n + w] ^= add
+    file = bytes(body).rstrip(b"\0")
+    if not file or file[-1] != 1 or (len(file) - 1) // size + 1 != n: return None
+    return file[:-1]
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["protect"], ["restore"]): sys.exit(__doc__)
+    data = sys.stdin.buffer.read()
+    out = protect(data) if sys.argv[1] == "protect" else restore(data)
+    if out is None: print("too much damage, or not a protected file", file=sys.stderr); sys.exit(2)
+    sys.stdout.buffer.write(out)

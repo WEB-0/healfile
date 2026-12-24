@@ -1,0 +1,4 @@
+-- Laws of the definitions. They are here and not in `proofs/`, because the proofs of other crates use them.
+
+pub mod Code
+pub mod Field

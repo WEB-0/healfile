@@ -1,0 +1,8 @@
+-- What a list has to be for a `&[u8]` to hold it.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub AreBytes : List ℕ → Type 0
+AreBytes [] = Unit {0}
+AreBytes (byte ∷ rest) = byte < 256 × AreBytes rest
