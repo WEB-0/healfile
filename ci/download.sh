@@ -1,6 +1,6 @@
 #!/bin/bash
 # Does what README.md says about the download, and then tests the programs in it. This needs no Rattle.
-# Before a release there is nothing to download, so it can take an archive from pack.sh in place of that.
+# Before a release there is nothing to download. With an archive from pack.sh it tries only the commands for that.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,12 +11,6 @@ diff <(commands 'curl |tar |healfile-|python3 ' README.md) <(commands 'curl |tar
 
 work=$(mktemp --directory)
 cp LICENSE "$work/photo.jpg"
-if [ $# = 0 ]; then
-  steps='curl |tar |healfile-|gh '
-else
-  cp "$1" "$work"
-  steps='tar |healfile-'
-fi
 
 # Runs these lines of README.md. They have to bring the photo back.
 follow() {
@@ -24,6 +18,12 @@ follow() {
   cmp "$work/photo.jpg" "$work/photo-again.jpg"
   rm "$work/photo.heal" "$work/photo-again.jpg"
 }
-follow "$steps"
-follow 'python3 '
-ci/damage.py "$work"/healfile-*/protect "$work"/healfile-*/restore
+if [ $# = 1 ]; then
+  cp "$1" "$work"
+  follow 'tar |healfile-'
+  follow 'python3 '
+else
+  follow 'curl |tar |healfile-|gh '
+  follow 'python3 '
+  ci/damage.py "$work"/healfile-*/protect "$work"/healfile-*/restore
+fi

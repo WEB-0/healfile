@@ -3,18 +3,19 @@ name: check
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # from release.yml
   schedule:
     - cron: "23 3 * * 1"
 
 permissions:
   contents: read
 
+# A new push to a pull request stops the run for the one before.
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 # The first push to main with a toolchain and its options keeps what takes long to build and prove, for all later ones.
 # Nothing else uses that: a pull request could put something false there, and the weekly run is there to prove
@@ -31,7 +32,7 @@ jobs:
       - run: ci/toolchain.sh source
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: antt
-        if: github.event_name == 'push' && github.ref_type == 'branch'
+        if: github.event_name == 'push'
         with:
           path: ~/antt
           key: antt-${{ hashFiles('ci/toolchain.env') }}
@@ -52,12 +53,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check that the pages speak of this release
-        if: github.ref_type == 'tag'
-        run: for page in README.md README.ko.md ci/notes.md; do grep --quiet "/download/$GITHUB_REF_NAME/" "$page"; done
       - run: ci/toolchain.sh
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && github.ref_type == 'branch'
+        if: github.event_name == 'push'
         with:
           path: ~/bazel-disk
           key: proved-${{ hashFiles('ci/toolchain.env', '*/BUILD.bazel') }}
@@ -65,75 +63,9 @@ jobs:
       - run: ci/programs.sh
       - run: ci/pack.sh
       - run: ci/download.sh dist/*.tar.gz
-        if: github.ref_type == 'tag'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist
           if-no-files-found: error
       - run: ci/mistakes.py
-
-  # The Python version on other computers, with the command that README.md has for each. A release doesn't wait for
-  # this, since macOS machines can be busy for long. So look at the run on main before you push a tag.
-  python:
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            python: python3
-          - os: windows-latest
-            python: py
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ${{ matrix.python }} python/try.py
-
-  # Only for a tag. This job may write to the repository, so it runs nothing that was built or downloaded.
-  release:
-    if: github.ref_type == 'tag'
-    needs: [format, programs]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
-      # Signs that this workflow made these files from this commit.
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: |
-            dist/*.tar.gz
-            dist/*/protect
-            dist/*/restore
-      - run: >-
-          gh release create "$GITHUB_REF_NAME" "dist/healfile-$GITHUB_REF_NAME-x86_64-linux.tar.gz"
-          --verify-tag --title "healfile $GITHUB_REF_NAME" --notes-file ci/notes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  # What everyone gets from the release, on a machine without Rattle.
-  download:
-    needs: release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      attestations: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ci/download.sh
-        env:
-          GH_TOKEN: ${{ github.token }}

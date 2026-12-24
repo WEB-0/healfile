@@ -3,7 +3,7 @@
 # The archive also has what it takes to get files back on other computers: heal.py, and the format in words.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=$(git describe --tags --always) # the tag, or a commit without one
+version=$(sed -n 's#^curl .*/releases/download/\([^/]*\)/.*#\1#p' README.md) # the one that README.md offers
 folder=healfile-$version
 
 rm -rf dist
