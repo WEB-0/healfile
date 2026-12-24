@@ -4,12 +4,14 @@
   ci/damage.py PROTECT RESTORE [SEED]
 
 The proofs already cover every file and all damage. This looks for a gap between what they say and what happens.
+Both are commands, so that this can also try the version of the demo page, which has no proofs: see heal.mjs.
 """
 
 import hashlib
 import os
 import pathlib
 import random
+import shlex
 import subprocess
 import sys
 import time
@@ -27,7 +29,7 @@ VALUES = {
 
 def run(program, data):
     """The status and the output."""
-    done = subprocess.run([program], input=data, stdout=subprocess.PIPE, timeout=600)
+    done = subprocess.run(program, input=data, stdout=subprocess.PIPE, timeout=600)
     return done.returncode, done.stdout
 
 
@@ -47,7 +49,7 @@ def flip(rng, stored, each):
 
 
 def main():
-    protect, restore = (os.path.abspath(path) for path in sys.argv[1:3])
+    protect, restore = map(shlex.split, sys.argv[1:3])
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 
     for file, value in VALUES.items():
@@ -124,9 +126,9 @@ def main():
     # A folder can't be read, and /dev/full can't be written. Then the status has to be 1.
     for program, data in ((protect, b"hello"), (restore, heal.protect(b"hello"))):
         with open("/dev/full", "wb") as full:
-            assert subprocess.run([program], input=data, stdout=full).returncode == 1, "a failed write"
+            assert subprocess.run(program, input=data, stdout=full).returncode == 1, "a failed write"
         folder = os.open(ROOT, os.O_RDONLY)
-        failed = subprocess.run([program], stdin=folder, stdout=subprocess.PIPE)
+        failed = subprocess.run(program, stdin=folder, stdout=subprocess.PIPE)
         os.close(folder)
         assert (failed.returncode, failed.stdout) == (1, b""), "a failed read"
 

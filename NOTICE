@@ -16,5 +16,9 @@ The file Guarantee.antt in protect/proofs and in restore/proofs is adapted from
 rattle/examples/zlib of https://github.com/anthropics/rattle at commit
 3237c1496, Copyright 2026 Anthropic PBC, under the same license.
 
+docs/earth.jpg is a photo by NASA from Apollo 10, 18 May 1969. It is made smaller
+from "Images and Textures/Earth (B)" in https://github.com/nasa/NASA-3D-Resources,
+which NASA offers "free and without copyright". docs/preview.jpg shows it too.
+
 In the archives for download, both programs also contain parts of Rattle's
 library. THIRD_PARTY.txt there has its notices, and the licenses that they name.

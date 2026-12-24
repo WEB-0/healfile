@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing may be fetched from another site or sent to one. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>healfile: damage a file, get every byte back</title>
+<meta name="description" content="healfile puts about 14 % of repair data behind a file. Overwrite any one stretch of up to 6 %, and you still get the original back. Try it with your own file.">
+<meta property="og:title" content="healfile: damage a file, get every byte back">
+<meta property="og:description" content="Overwrite part of a file with a slider and watch it come back. 파일을 직접 망가뜨리고, 되살아나는 것을 확인해 보세요.">
+<meta property="og:image" content="https://web-0.github.io/healfile/preview.jpg">
+<meta property="og:url" content="https://web-0.github.io/healfile/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="language.js"></script>
+<script type="module" src="page.js"></script>
+</head>
+<body>
+
+<header>
+  <a class="name" href="https://github.com/WEB-0/healfile">healfile</a>
+  <button id="language" type="button"><span class="ko" lang="en">English</span><span class="en" lang="ko">한국어</span></button>
+</header>
+
+<main>
+<noscript><p>This page needs JavaScript. 이 페이지는 자바스크립트가 있어야 돌아갑니다.</p></noscript>
+
+<!-- Two halves from top to bottom: on the left what the stretch destroys, on the right what the repair data brings back. -->
+<div class="machine">
+  <h1>
+    <span><span class="en">Damage this file.</span><span class="ko">이 파일을 망가뜨려 보세요.</span></span>
+    <span><span class="en">Every byte comes back.</span><span class="ko">한 바이트도 빠짐없이 돌아옵니다.</span></span>
+  </h1>
+  <p class="lead">
+    <span><span class="en">Overwrite any one stretch of up to 6 %.</span><span class="ko">어디든 한 구간을 6%까지 덮어써 보세요.</span></span>
+    <span><span class="en">healfile puts about 14 % of repair data behind a file.</span><span class="ko">healfile은 파일 뒤에 약 14%만큼 복구용 데이터를 붙여 둡니다.</span></span>
+  </p>
+
+  <div class="pair">
+    <figure>
+      <div class="frame">
+        <div id="damaged"></div>
+        <p><span class="en">Your browser can’t open the damaged copy.</span><span class="ko">브라우저가 망가진 파일을 열지 못합니다.</span></p>
+      </div>
+      <figcaption id="damaged-name"><span class="en">Damaged copy</span><span class="ko">망가진 파일</span></figcaption>
+    </figure>
+    <figure>
+      <div class="frame">
+        <div id="restored"></div>
+        <p><span class="en">No file</span><span class="ko">파일 없음</span></p>
+      </div>
+      <figcaption id="restored-name"><span class="en">After restore</span><span class="ko">되살린 파일</span></figcaption>
+    </figure>
+  </div>
+  <div class="flow" aria-hidden="true"><i class="broke"></i><i class="healed"></i></div>
+
+  <div class="controls">
+    <div class="bar" id="bar">
+      <label class="unseen" for="place"><span class="en">Where the stretch begins</span><span class="ko">덮어쓸 위치</span></label>
+      <input type="range" id="place" min="0" max="100" step="0.1" value="24.6">
+      <div class="stretch" aria-hidden="true"><span class="hint"><span class="en">drag it</span><span class="ko">끌어 보세요</span></span></div>
+    </div>
+    <p class="legend">
+      <span><b data-put="name">earth.jpg</b>, <span data-put="size">152,984</span><span class="en"> bytes</span><span class="ko">바이트</span></span>
+      <b><span class="en">Repair data</span><span class="ko">복구용 데이터</span></b>
+    </p>
+    <div class="settings">
+      <div class="amount">
+        <label for="amount"><span class="en">Overwritten <b><span data-put="percent">5.0</span> %</b></span><span class="ko">덮어쓴 양 <b><span data-put="percent">5.0</span>%</b></span></label>
+        <span class="limit"><span class="en">Limit 6.27 %</span><span class="ko">한도 6.27%</span></span>
+        <input type="range" id="amount" min="0" max="10" step="0.1" value="5">
+      </div>
+      <div class="result" role="status">
+        <p class="if-same">
+          <strong><span class="en">Identical to the original, byte for byte.</span><span class="ko">원본과 한 바이트도 다르지 않습니다.</span></strong>
+          <span class="if-file"><span class="en"><span data-put="length"></span> bytes mended in <span data-put="time"></span> ms.</span><span class="ko"><span data-put="length"></span>바이트를 <span data-put="time"></span>ms 만에 고쳤습니다.</span></span>
+          <span class="if-added"><span class="en">Only repair data is hit. The file itself is whole.</span><span class="ko">복구용 데이터만 망가졌습니다. 파일 자체는 멀쩡합니다.</span></span>
+          <span class="if-nothing"><span class="en">Nothing is overwritten yet.</span><span class="ko">아직 아무것도 덮어쓰지 않았습니다.</span></span>
+        </p>
+        <p class="if-refused">
+          <strong><span class="en">Too much damage.</span><span class="ko">너무 많이 망가졌습니다.</span></strong>
+          <span class="en">restore refused, rather than give a wrong file.</span><span class="ko">엉뚱한 파일을 내놓는 대신 복구를 거부했습니다.</span>
+        </p>
+        <p class="if-large">
+          <strong><span class="en">This file is too large for the page.</span><span class="ko">이 페이지에서 열기에는 너무 큰 파일입니다.</span></strong>
+          <span class="en">It takes up to 20 MB. The programs take more.</span><span class="ko">20MB까지 열 수 있습니다. 더 큰 파일은 프로그램으로 해 보세요.</span>
+        </p>
+        <p class="if-unreadable">
+          <strong><span class="en">Your browser can’t read this.</span><span class="ko">브라우저가 읽을 수 없습니다.</span></strong>
+          <span class="en">Perhaps it is a folder.</span><span class="ko">폴더가 아닌지 확인해 보세요.</span>
+        </p>
+        <p class="if-broken">
+          <strong><span class="en">This doesn’t work in your browser.</span><span class="ko">이 브라우저에서는 되지 않습니다.</span></strong>
+          <span class="en">A newer one or a smaller file may help.</span><span class="ko">최신 브라우저나 더 작은 파일로 다시 해 보세요.</span>
+        </p>
+        <p class="wait"><span class="en">Restoring …</span><span class="ko">되살리는 중 …</span></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="files">
+    <div>
+      <input class="unseen" type="file" id="file">
+      <label class="button" for="file"><span class="en">Choose your own file</span><span class="ko">내 파일 고르기</span></label>
+      <button class="button" id="sample" type="button"><span class="en">Back to the Earth</span><span class="ko">지구 사진으로 돌아가기</span></button>
+      <p><span class="if-mouse"><span class="en">Or drop one on this page.</span><span class="ko">이 페이지에 끌어다 놓아도 됩니다.</span></span>
+        <span class="en">It never leaves your browser.</span><span class="ko">고른 파일은 브라우저 밖으로 나가지 않습니다.</span></p>
+    </div>
+    <div>
+      <a class="button" id="download" download="damaged.heal"><span class="en">Download the damaged copy</span><span class="ko">망가진 파일 내려받기</span></a>
+      <p><span class="en">Give it to the proved program:</span><span class="ko">증명된 프로그램에도 넣어 보세요.</span><br>
+        <code>healfile-v0.1.0/restore &lt; damaged.heal &gt; restored<span data-put="ending">.jpg</span></code></p>
+    </div>
+  </div>
+
+  <section class="why">
+    <h2><span class="en">Why it works</span><span class="ko">왜 되살아날까요?</span></h2>
+    <div class="drawing" aria-hidden="true">
+      <div class="table">
+        <i class="band"></i>
+        <span class="of-file"><span class="en">223 rows of the file</span><span class="ko">파일 223줄</span></span>
+        <span class="of-repair"><span class="en">32 rows for repair</span><span class="ko">복구용 32줄</span></span>
+      </div>
+      <i class="lens"></i>
+      <div class="column"><i class="wrong"></i></div>
+      <p class="of-wrong"><span class="en"><b data-put="worst"></b> wrong bytes in the worst column</span><span class="ko">가장 많이 망가진 묶음은 <b data-put="worst"></b>바이트</span></p>
+      <p class="of-limit"><span class="en"><b>16</b> can be mended</span><span class="ko"><b>16</b>바이트까지 고칠 수 있음</span></p>
+    </div>
+    <div class="text">
+      <p><span class="en">Think of the protected copy as a table of 255 rows, written row by row. Each column is one word: 223 bytes of the file and 32 bytes for repair.</span><span class="ko">보호된 파일을 가로로 써 내려간 255줄짜리 표라고 생각해 보세요. 세로 한 줄이 한 묶음이고, 파일 223바이트와 복구용 32바이트로 이루어집니다.</span></p>
+      <p><span class="en">Those 32 can mend up to 16 wrong bytes in their column, wherever they are.</span><span class="ko">복구용 32바이트가 있으면 묶음마다 어디든 16바이트까지 고칠 수 있습니다.</span></p>
+      <p><span class="en">One stretch runs along the rows, so it hits every column only a few times. Up to 16 rows, that is 6.27 % of the whole, it always comes back.</span><span class="ko">연속된 구간은 표를 가로로 지나가므로 묶음마다 몇 바이트씩만 망가집니다. 그래서 16줄, 곧 전체의 6.27%까지는 반드시 되살아납니다.</span></p>
+    </div>
+  </section>
+</div>
+
+<section class="proof">
+  <div>
+    <h2><span class="en">The programs are proved</span><span class="ko">프로그램은 증명했습니다</span></h2>
+    <p class="en">protect and restore are proved in Rattle for every file, down to the bytes of the executables. They run on Linux.</p>
+    <p class="ko">protect와 restore는 어떤 파일이든 이렇게 되살린다는 것을 Rattle로 증명했습니다. 실행 파일의 바이트까지 증명했고, 리눅스에서 돌아갑니다.</p>
+    <p class="links en"><a href="https://github.com/WEB-0/healfile#what-is-proved">What is proved</a> <a href="https://github.com/WEB-0/healfile#limits">Limits</a> <a href="https://github.com/WEB-0/healfile#try-it">Get the programs</a></p>
+    <p class="links ko"><a href="https://github.com/WEB-0/healfile/blob/main/README.ko.md#증명된-것">증명된 것</a> <a href="https://github.com/WEB-0/healfile/blob/main/README.ko.md#한계">한계</a> <a href="https://github.com/WEB-0/healfile/blob/main/README.ko.md#바로-써-보기">프로그램 내려받기</a></p>
+  </div>
+  <div>
+    <h2><span class="en">This page isn’t</span><span class="ko">이 페이지는 아닙니다</span></h2>
+    <p class="en">It runs a <a href="https://github.com/WEB-0/healfile/blob/main/docs/heal.js">JavaScript version</a> of healfile. That one isn’t proved, but it passes <a href="https://github.com/WEB-0/healfile/blob/main/ci/damage.py">the same tests</a> as the proved programs.</p>
+    <p class="ko">이 페이지에서는 <a href="https://github.com/WEB-0/healfile/blob/main/docs/heal.js">자바스크립트로 만든 버전</a>이 돌아갑니다. 증명한 것은 아니고, 증명된 프로그램과 <a href="https://github.com/WEB-0/healfile/blob/main/ci/damage.py">같은 테스트</a>를 통과했습니다.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <a href="https://science.nasa.gov/3d-resources/earth-b/"><span class="en">Photo: NASA, Apollo 10, 18 May 1969</span><span class="ko">사진: NASA, 아폴로 10호, 1969년 5월 18일</span></a>
+  <a class="en" href="https://github.com/WEB-0/healfile">healfile on GitHub</a>
+  <a class="ko" href="https://github.com/WEB-0/healfile/blob/main/README.ko.md">GitHub에서 healfile 보기</a>
+</footer>
+
+</body>
+</html>

@@ -7,7 +7,7 @@ version=$(sed -n 's#^curl .*/releases/download/\([^/]*\)/.*#\1#p' README.md) # t
 folder=healfile-$version
 
 # No page may speak of another version.
-if grep -noE 'v?[0-9]+\.[0-9]+\.[0-9]+' README.md README.ko.md FORMAT.md ci/notes.md | grep -vE ":v?${version#v}$"; then
+if grep -noE 'v?[0-9]+\.[0-9]+\.[0-9]+' README.md README.ko.md FORMAT.md ci/notes.md docs/index.html | grep -vE ":v?${version#v}$"; then
   echo "error: this isn't $version" >&2
   exit 1
 fi

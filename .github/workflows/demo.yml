@@ -1,0 +1,47 @@
+name: demo
+
+# The demo page in docs/. Its own version of protect and restore has no proofs, so it takes the tests of the proved
+# programs, and then the page is tried in the browsers.
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, ci/damage.py, ci/heal.mjs, ci/page.mjs, python/heal.py, .github/workflows/demo.yml]
+  pull_request:
+    paths: [docs/**, ci/damage.py, ci/heal.mjs, ci/page.mjs, python/heal.py, .github/workflows/demo.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  heal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/damage.py "ci/heal.mjs protect" "ci/heal.mjs restore"
+
+  page:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            browser: chromium
+          - os: ubuntu-24.04
+            browser: firefox
+          - os: ubuntu-24.04
+            browser: webkit
+          - os: macos-26-intel # opens pictures like Safari does
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.63.0
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node ci/page.mjs ${{ matrix.browser }}
