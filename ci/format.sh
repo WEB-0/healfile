@@ -1,8 +1,13 @@
 #!/bin/bash
 # Checks the promises about the format once more, without the Rattle compiler. It needs antt and antt-core, built
 # from ../rattle/antt. The second one checks everything again with a small kernel that is itself proved.
+#
+# Nothing in the code rests on these theorems, so a build doesn't notice if one of them says less than before.
+# So this also compares them, and every definition that they mention, with the hashes in promises.txt.
+# After a change that you mean to make, let `ci/format.sh --update` write that file anew.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+repository=$PWD
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 export ANTT_CACHE_DIR=$work/cache
@@ -29,6 +34,20 @@ echo '{"name": "Rattle", "src": "src", "native-extensions": ["nat"],
   "mounts": {"std": "'"$library"'", "native": "'"$library"'/native"}}' > "$work/antt-project.json"
 
 cd "$work"
-theorem=Rattle.healfile.crate.proofs.Promises.any_one_run
-antt check src | tail -n 1
-antt-core --kernel proved --allow-native-ext nat --show "$theorem" "$ANTT_CACHE_DIR" | tail -n 1
+antt check src &> checked || { cat checked; exit 1; }
+tail -n 1 checked
+theorems=()
+for name in any_one_run comes_back original_first unharmed; do
+  theorems+=(--show "Rattle.healfile.crate.proofs.Promises.$name")
+done
+antt-core --kernel proved --allow-native-ext nat --hashes "${theorems[@]}" "$ANTT_CACHE_DIR" &> result || { cat result; exit 1; }
+tail -n 1 result
+
+# AnTT's own library is left out here, since toolchain.env says which one it is.
+grep '^-- content hash of .*"Rattle\.' result | sort -u > promises.txt
+if [ "${1:-}" = --update ]; then
+  cp promises.txt "$repository/ci/promises.txt"
+elif ! diff "$repository/ci/promises.txt" promises.txt; then
+  echo "error: a promise or a definition that it mentions has changed, or is gone" >&2
+  exit 1
+fi

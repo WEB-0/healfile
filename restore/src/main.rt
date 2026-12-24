@@ -1,5 +1,5 @@
 //! Reads what `protect` wrote from standard input, damaged or not, and writes the file to standard output.
-//! It exits with 0, with 1 if a read or a write fails, or with 2 if there is too much damage.
+//! It exits with 0, with 1 if a read or a write fails, or with 2 if no file fits, as after too much damage.
 //! It may abort when memory runs out.
 
 #![never_panics]

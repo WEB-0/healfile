@@ -2,7 +2,7 @@
 """protect / restore: a file that survives damage. It is tested against the proved programs, and has the format of ../FORMAT.md.
 
   python3 heal.py protect < photo.jpg  > photo.heal
-  python3 heal.py restore < photo.heal > photo.jpg      (exit 2 and no output if there is too much damage)
+  python3 heal.py restore < photo.heal > photo.jpg      (exit 2 and no output if no file fits)
 
 A word is 223 bytes of the file and 32 bytes for repair. There are n = size // 223 + 1 words, side by side:
 byte p of the output belongs to word p % n. After the file come a byte 1 and zeros, up to 223 * n bytes.
@@ -27,14 +27,17 @@ def generator(checks):
         g = [a ^ mul(b, EXP[i]) for a, b in zip(g + [0], [0] + g)]
     return g[1:]                                                              # highest first, the leading 1 left out
 
-def protect(file, size=SIZE, checks=CHECKS):
-    n = len(file) // size + 1
-    body = file + b"\1" + bytes(size * n - len(file) - 1)
+def with_repair(body, n, checks=CHECKS):
+    """The first bytes of n words, and after them the bytes for repair."""
     g, state = generator(checks), [bytes(n)] * checks
-    for row in range(size):                                                   # one byte of every word at a time
-        first = xor(state[0], body[row * n:(row + 1) * n])
+    for at in range(0, len(body), n):                                         # one byte of every word at a time
+        first = xor(state[0], body[at:at + n])
         state = [xor(s, first.translate(TIMES[c])) for s, c in zip(state[1:] + [bytes(n)], g)]
     return body + b"".join(state)
+
+def protect(file, size=SIZE, checks=CHECKS):
+    n = len(file) // size + 1
+    return with_repair(file + b"\1" + bytes(size * n - len(file) - 1), n, checks)
 
 def mend(word, S, checks):
     """The wrong places and what to add there, or None. S: the values of the word at the roots."""

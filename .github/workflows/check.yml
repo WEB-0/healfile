@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 1"
 
 permissions:
   contents: read
@@ -13,6 +15,8 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A push to main keeps what takes long to build and prove, for the next push. Nothing else uses that: a pull request
+# could put something false there, and the weekly run is there to prove everything again.
 jobs:
   # The promises about the format once more, with a proof checker that is built here from the official source.
   format:
@@ -25,6 +29,7 @@ jobs:
       - run: ci/toolchain.sh source
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: antt
+        if: github.event_name == 'push'
         with:
           path: ~/antt
           key: antt-${{ hashFiles('ci/toolchain.env') }}
@@ -46,17 +51,11 @@ jobs:
         with:
           persist-credentials: false
       - run: ci/toolchain.sh
-      # The proofs of Rattle's own library take most of the time, so this keeps what has passed.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
         with:
           path: ~/bazel-disk
-          key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: programs-${{ hashFiles('ci/toolchain.env') }}-
+          key: proved-${{ hashFiles('ci/toolchain.env') }}
       - run: echo "common --disk_cache=$HOME/bazel-disk" >> user.bazelrc
       - run: ci/programs.sh
       - run: ci/mistakes.py
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: "!cancelled()"
-        with:
-          path: ~/bazel-disk
-          key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}

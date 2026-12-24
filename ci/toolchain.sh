@@ -32,7 +32,8 @@ get() {
 }
 get "$RATTLE_URL" "zstd --decompress --quiet" "$RATTLE_SHA256" "$rattle/rattle/build/rattle"
 
-if ! command -v bazel > /dev/null; then
+# GitHub's machines have a bazel command already, but not always the same one.
+if [ "${GITHUB_PATH:-}" ] || ! command -v bazel > /dev/null; then
   get "$BAZELISK_URL" cat "$BAZELISK_SHA256" "$rattle/bin/bazel"
   if [ "${GITHUB_PATH:-}" ]; then
     echo "$rattle/bin" >> "$GITHUB_PATH"

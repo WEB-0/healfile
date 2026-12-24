@@ -18,8 +18,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 import heal  # noqa: E402
 
-# From FORMAT.md.
-HELLO = "229a247b861946c6f33aa84a65b09778a85ecc6227fafa2335cfa638eca2d73d"
+# The test values of FORMAT.md.
+VALUES = {
+    b"hello": "229a247b861946c6f33aa84a65b09778a85ecc6227fafa2335cfa638eca2d73d",
+    bytes(range(223)): "4c33b62495418c62cebcfd9e03edce371b78f1f80fe13374a1d64d82f38d6290",
+}
 
 
 def run(program, data):
@@ -47,8 +50,9 @@ def main():
     protect, restore = (os.path.abspath(path) for path in sys.argv[1:3])
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 
-    status, stored = run(protect, b"hello")
-    assert (status, hashlib.sha256(stored).hexdigest()) == (0, HELLO), "the test value of FORMAT.md"
+    for file, value in VALUES.items():
+        status, stored = run(protect, file)
+        assert (status, hashlib.sha256(stored).hexdigest()) == (0, value), "a test value of FORMAT.md"
 
     files = [rng.randbytes(size) for size in (0, 1, 222, 223, 224, 445, 446, 5000, 60000)]
     files += [bytes(700), b"\1" * 223, bytes(222) + b"\1", (ROOT / "LICENSE").read_bytes()]
@@ -68,6 +72,21 @@ def main():
             refused += expected is None
     print(f"{len(files)} files: restored after {healed} kinds of damage, and refused {refused} inputs with too much")
 
+    # Every word is valid, and still `protect` never writes this: a 2 after the file, zeros alone, or too many words.
+    for body, n in ((b"hello\2" + bytes(217), 1), (bytes(223), 1), (b"hello\1" + bytes(440), 2)):
+        assert run(restore, heal.with_repair(body, n)) == (2, b""), "no protected file"
+    assert run(restore, b"") == (2, b""), "nothing at all"
+
+    # The README warns of this: `hello` and `jello` differ in 33 places once they are protected. So with 17 of these
+    # changed, one more than the limit, the bytes are nearer to the other file.
+    hello, jello = heal.protect(b"hello"), heal.protect(b"jello")
+    places = [place for place in range(255) if hello[place] != jello[place]]
+    for changed, file in ((16, b"hello"), (17, b"jello")):
+        damaged = bytearray(hello)
+        for place in places[:changed]:
+            damaged[place] = jello[place]
+        assert run(restore, bytes(damaged)) == (0, file), "hello or jello"
+
     # A folder can't be read, and /dev/full can't be written. Then the status has to be 1.
     for program, data in ((protect, b"hello"), (restore, heal.protect(b"hello"))):
         with open("/dev/full", "wb") as full:
@@ -80,10 +99,12 @@ def main():
     file = rng.randbytes(1_000_000)
     start = time.monotonic()
     status, stored = run(protect, file)
-    written = time.monotonic()
-    damaged = overwrite(rng, stored, len(stored) // 255 * 16)
-    assert run(restore, damaged) == (0, file), "a megabyte"
-    print(f"1 MB: protect took {written - start:.2f} s, and restore {time.monotonic() - written:.2f} s with 6 % overwritten")
+    times = [time.monotonic() - start]
+    for damaged in (stored, overwrite(rng, stored, len(stored) // 255 * 16)):
+        start = time.monotonic()
+        assert run(restore, damaged) == (0, file), "a megabyte"
+        times.append(time.monotonic() - start)
+    print("1 MB: protect took {:.2f} s, and restore {:.2f} s, or {:.2f} s with 6 % overwritten".format(*times))
 
 
 if __name__ == "__main__":

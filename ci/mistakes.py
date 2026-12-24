@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Plants mistakes in the programs, one at a time. Fails unless the proofs refuse every one.
+"""Plants mistakes in the programs, one at a time. Fails unless the proofs refuse every one, at the place given here.
+
+This shows that a build checks the proofs, and checks them against the code as it is. It can't show that they cover
+everything: for that, read what they promise. They also refuse many harmless changes, since they go through the code
+step by step.
 
 It changes the source files, and puts them back each time.
 """
 
 import pathlib
+import signal
 import subprocess
 import sys
 
@@ -14,22 +19,32 @@ PROTECT = "protect/src/main.rt"
 RESTORE = "restore/src/main.rt"
 LIBRARY = "healfile/src/lib.rt"
 
-# The file, what is wrong with it, the right text and the wrong text.
-MISTAKES = [
-    (PROTECT, "writes no bytes for repair", "write_output(&healfile::protect(&file))", "write_output(&file)"),
-    (PROTECT, "hides a failed read", "return cli::CALL_FAILED", "return 0"),
-    (RESTORE, "hides that there was too much damage", "return cli::INVALID", "return 0"),
-    (RESTORE, "promises less", "Exits (Restores result)", "Exits (λ _ _. ⊤)"),
-    (LIBRARY, "marks the end of the file with a 2", "body.push(1)", "body.push(2)"),
-    (LIBRARY, "leaves the bytes for repair out of the words", "word.extend_from_bytes(&repair);", ""),
-    (LIBRARY, "puts neighbors into the same word", "at += n;", "at += 1;"),
-    (LIBRARY, "repairs 15 bytes in a word, and not 16", "mend::mend(&torn, CHECKS)", "mend::mend(&torn, 30)"),
-    (LIBRARY, "gives a file that is too short for the words", "file.len() / SIZE + 1 != n", "n == 0"),
-]
+# Where the refusal has to come from, as Rattle prints it.
+IN_PROTECT = "--> protect/proofs/Lib.antt:"
+IN_RESTORE = "--> restore/proofs/Lib.antt:"
+IN_LIBRARY = "--> healfile/proofs/Goals.antt:"
 
-# What Rattle prints when a proof is missing, or when one of ours no longer fits.
-# Any other error, such as a wrong type, would say nothing about the proofs.
-REFUSALS = ("has goals that its tactic doesn't prove", "/proofs/")
+# The file, what is wrong with it, the right text, the wrong text, and where that has to be refused.
+MISTAKES = [
+    (PROTECT, "writes no bytes for repair", "write_output(&healfile::protect(&file))", "write_output(&file)", IN_PROTECT),
+    (PROTECT, "hides a failed read", "return cli::CALL_FAILED", "return 0", IN_PROTECT),
+    (PROTECT, "may panic", "#![never_panics]\n", "", "--> protect/proofs/Guarantee.antt:"),
+    (RESTORE, "hides that no file fits", "return cli::INVALID", "return 0", IN_RESTORE),
+    (RESTORE, "promises less", "Exits (Restores result)", "Exits (λ _ _. ⊤)", IN_RESTORE),
+    (RESTORE, "may panic", "#![never_panics]\n", "", "--> restore/proofs/Guarantee.antt:"),
+    (LIBRARY, "marks the end of the file with a 2", "body.push(1)", "body.push(2)", IN_LIBRARY),
+    (LIBRARY, "writes the bytes for repair of another code", "code::generator(CHECKS)", "code::generator(31)", IN_LIBRARY),
+    (LIBRARY, "puts neighbors into the same word", "at += n;", "at += 1;", IN_LIBRARY),
+    (LIBRARY, "calls a word valid that isn't quite", "is_codeword(&torn, CHECKS)", "is_codeword(&torn, 31)", IN_LIBRARY),
+    (
+        LIBRARY,
+        "repairs 15 bytes in a word, and not 16",
+        "mend::mend(&torn, CHECKS)",
+        "mend::mend(&torn, 30)",
+        "`nearest` has goals that its tactic doesn't prove",
+    ),
+    (LIBRARY, "counts the words wrongly at the end", "file.len() / SIZE + 1 != n", "file.len() / SIZE != n", IN_LIBRARY),
+]
 
 
 def build(package):
@@ -40,8 +55,12 @@ def build(package):
 
 
 def main():
+    # So that the file is put back then too.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: sys.exit("stopped"))
+
     accepted = 0
-    for name, what, right, wrong in MISTAKES:
+    for name, what, right, wrong, place in MISTAKES:
         path, package = ROOT / name, name.split("/")[0]
         source = path.read_text(encoding="utf-8")
         if source.count(right) != 1:
@@ -51,10 +70,10 @@ def main():
             passed, output = build(package)
         finally:
             path.write_text(source, encoding="utf-8")
-        reasons = [line.strip() for line in output.splitlines() if any(words in line for words in REFUSALS)]
+        reasons = [line.strip() for line in output.splitlines() if place in line]
         if not passed and not reasons:
-            sys.exit(f"{name} that {what} failed for another reason:\n{output}")
-        print(f"{'ACCEPTED' if passed else 'refused'}: {name} that {what}", *reasons[:2], sep="\n    ", flush=True)
+            sys.exit(f"{name} that {what} was refused, but not at {place}\n{output}")
+        print(f"{'ACCEPTED' if passed else 'refused'}: {name} that {what}", *reasons[:1], sep="\n    ", flush=True)
         accepted += passed
     if accepted:
         sys.exit(f"the proofs accepted {accepted} of {len(MISTAKES)} mistakes")

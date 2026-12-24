@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. If there is too much damage, it refuses.
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses, except in [very rare cases](#limits).
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -32,16 +32,17 @@ bazel-bin/restore/restore < photo.heal > photo-again.jpg
 |---|---|
 | 0 | It worked. |
 | 1 | A read or a write failed. |
-| 2 | `restore` found too much damage, or no protected file. It has written nothing. |
+| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. It has written nothing. |
 
 ## What is proved
 
 Of the two executables, for all input:
 
-- **`protect` writes exactly the format,** as [Format.antt](healfile/specs/Format.antt) defines it in 71 lines.
-- **`restore` writes the one file that fits, or ends with status 2 because none does.** A file fits if its protected form and what `restore` read differ in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file.
+- **`protect` writes exactly the format,** as [Format.antt](healfile/specs/Format.antt) defines it.
+- **`restore` writes the one file that fits, or ends with status 2 because none does.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file.
 - **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of the right output.
-- **They never panic and have no memory errors.** They can still stop early if memory runs out.
+- **They read standard input and write standard output.** They open no other file and no connection.
+- **They never panic and have no memory errors.** They can still stop early if memory runs out. It is proved that the computing comes to an end, but not that each read and write does.
 
 From this follow [four theorems](healfile/proofs/Promises.antt) about files of every size and content:
 
@@ -52,22 +53,27 @@ From this follow [four theorems](healfile/proofs/Promises.antt) about files of e
 | `original_first` | The original stands unchanged at the front, so you can get it out without this tool. |
 | `unharmed` | Without any damage, a file fits its own protected form. |
 
-To know what is promised, read `Format.antt` and the few lines above the code in [protect](protect/src/main.rt) and [restore](restore/src/main.rt). You needn't read the proofs. A build checks them, and fails if one is missing or wrong.
+You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 300 lines in all:
 
-[GitHub does that after every change](https://github.com/WEB-0/healfile/actions). It also [plants mistakes](ci/mistakes.py) in the code, and the proofs have to refuse each one. Then it [runs both programs](ci/damage.py) on files that it damages.
+- the lines above the code of [protect](protect/src/main.rt) and [restore](restore/src/main.rt), and [what `Exits` and `OnCourse` mean there](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/examples/zlib/cli/specs/Filter.antt)
+- the format in [Format.antt](healfile/specs/Format.antt), with the bytes for repair in [Code.antt](coilmend/specs/Code.antt) and [Field.antt](coilmend/specs/Field.antt), and `differences` in [Mend.antt](coilmend/specs/Mend.antt)
+- what the four theorems say in [Promises.antt](healfile/proofs/Promises.antt)
+
+[GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions), and once a week from nothing. It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the four theorems](ci/format.sh) with what they said before.
 
 ### What you still have to trust
 
 - Rattle's proof checker, and its model of the processor and of Linux. [Its authors list what can go wrong](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 - The compiler that checks and builds all this. There is no official download, so [this one](ci/toolchain.env) comes from the authors of coilmend, and its hash is checked. A [second check](ci/format.sh) of the theorems does without it.
+- Bazel and GitHub's machines, which run all this.
 
 ## Limits
 
-- It repairs bytes that changed in place. If bytes were lost or added, everything behind them moves, and it refuses.
+- It repairs bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help.
 - It does not help when the whole disk is gone. A second copy on another disk does.
-- In a file of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
+- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit could, in theory, turn the data into the protected form of another file, and then you would get that one. This never happened in the tests. A separately stored hash of the original would show it.
+- Damage beyond the limit can bring the data near to the protected form of another file, and then you get that one. For a word of random bytes the chance is about 1 in 38 trillion. To be sure, keep a hash of the original somewhere else and compare.
 - The whole file has to fit into memory a few times over.
 
 ## Plan
