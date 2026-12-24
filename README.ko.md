@@ -118,4 +118,6 @@ bazel build //protect //restore        # 증명을 모두 검사하며 빌드한
 
 255바이트 묶음에서 틀린 바이트를 16개까지 고칠 수 있다는 가장 어려운 정리와 그 일을 하는 코드는 [coilmend](https://github.com/iluebbe/coilmend) 저자들의 것입니다. 이 라이브러리는 [coilmend](coilmend) 폴더에 들어 있고, 자세한 내용은 [NOTICE](NOTICE)에 있습니다.
 
+[OpenAI Codex](https://github.com/codex)는 [웹 데모](https://web-0.github.io/healfile/?lang=ko)를 테스트하고, 파일 36개로 자바스크립트 버전과 Rattle 프로그램의 보호 및 복구 결과를 비교했습니다.
+
 [Apache License 2.0](LICENSE)
