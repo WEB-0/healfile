@@ -170,12 +170,12 @@ html[data-drop] .machine { outline: 6px dashed var(--damage); outline-offset: -6
 @media (max-height: 500px) { .controls { position: static } } /* a phone on its side has no room to spare */
 
 @media (min-width: 760px) {
-  :root { --edge: 0px; --gap: 8px; --plate: 32px; --bar: 46px; --funnel: clamp(48px, var(--high) * .08, 96px); --row: 1.6px; --column: 52px; --wide: min(100vw - 64px, max(680px, (var(--high) - 316px - var(--funnel)) * 8 / 3), 1240px) }
+  :root { --edge: 0px; --gap: 8px; --plate: 32px; --bar: 46px; --funnel: clamp(48px, var(--high) * .08, 96px); --row: 1.6px; --column: 52px; --wide: min(100vw - 64px, max(660px, (var(--high) - 316px - var(--funnel)) * 8 / 3), 1240px) }
   html { font-size: 17px; scroll-padding-top: 170px }
   body { width: var(--wide); margin: 0 auto }
   header { height: 44px }
-  h1 { font-size: clamp(30px, var(--wide) * .044, 48px); line-height: 1.2; padding-bottom: 0; align-items: end }
-  html[lang=ko] h1 { font-size: clamp(30px, var(--wide) * .0325, 40px); line-height: 1.5 }
+  h1 { font-size: clamp(29px, var(--wide) * .044, 48px); line-height: 1.2; padding-bottom: 0; align-items: end }
+  html[lang=ko] h1 { font-size: clamp(min(30px, var(--high) * .036), var(--wide) * .033, 40px); line-height: 1.25; padding-block: .125em }
   h1 > *, h1 > :last-child { padding: 0 }
   figcaption, figure:last-child figcaption { padding-left: 14px; font-size: 16px }
   pre { --line-height: 20px; font-size: 15px; padding-inline: 14px }
