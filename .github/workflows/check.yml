@@ -73,7 +73,8 @@ jobs:
           if-no-files-found: error
       - run: ci/mistakes.py
 
-  # The Python version on other computers, with the command that README.md has for each.
+  # The Python version on other computers, with the command that README.md has for each. A release doesn't wait for
+  # this, since macOS machines can be busy for long. So look at the run on main before you push a tag.
   python:
     strategy:
       matrix:
@@ -93,7 +94,7 @@ jobs:
   # Only for a tag. This job may write to the repository, so it runs nothing that was built or downloaded.
   release:
     if: github.ref_type == 'tag'
-    needs: [format, programs, python]
+    needs: [format, programs]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
