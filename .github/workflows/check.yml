@@ -15,8 +15,9 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The first push to main with a toolchain keeps what takes long to build and prove, for all later ones. Nothing else
-# uses that: a pull request could put something false there, and the weekly run is there to prove everything again.
+# The first push to main with a toolchain and its options keeps what takes long to build and prove, for all later ones.
+# Nothing else uses that: a pull request could put something false there, and the weekly run is there to prove
+# everything again.
 jobs:
   # The promises about the format once more, with a proof checker that is built here from the official source.
   format:
@@ -55,7 +56,7 @@ jobs:
         if: github.event_name == 'push'
         with:
           path: ~/bazel-disk
-          key: proved-${{ hashFiles('ci/toolchain.env') }}
+          key: proved-${{ hashFiles('ci/toolchain.env', '*/BUILD.bazel') }}
       - run: echo "common --disk_cache=$HOME/bazel-disk" >> user.bazelrc
       - run: ci/programs.sh
       - run: ci/mistakes.py
