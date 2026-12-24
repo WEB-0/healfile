@@ -47,7 +47,8 @@ any_one_splice file stored output others status from_place lost are splice (inr 
 any_one_splice file stored output others status from_place lost are splice (inl it) =
     go (it.1.3 file others from_place lost are splice) (List-discrete ℕ_discrete output file)
   where
-    go : (output ≡ file) ⊎ IsRepairable 223 32 output stored
+    go :
+        (output ≡ file) ⊎ IsRepairable 223 32 output stored
         → Dec (output ≡ file)
         → ((status ≡ 0) × (output ≡ file))
           ⊎ ((other : List ℕ) × AreBytes other × (other ≢ file) × Fits 223 32 other stored)
@@ -63,11 +64,10 @@ pub one_lost_byte : (file output : List ℕ) (status place : ℕ)
         (take place (protect 223 32 file) ++ drop (place + 1) (protect 223 32 file))
         output
     → ((status ≡ 0) × (output ≡ file))
-      ⊎ ((other : List ℕ)
-        × AreBytes other
-        × (other ≢ file)
-        × Fits 223 32 other
-            (take place (protect 223 32 file) ++ drop (place + 1) (protect 223 32 file)))
+      ⊎ ((other : List ℕ) × AreBytes other
+          × (other ≢ file)
+          × Fits 223 32 other
+              (take place (protect 223 32 file) ++ drop (place + 1) (protect 223 32 file)))
 one_lost_byte file output status place are inside =
     let front = take place (protect 223 32 file) in
     let back = drop (place + 1) (protect 223 32 file) in

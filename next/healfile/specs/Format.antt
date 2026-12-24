@@ -104,7 +104,8 @@ realigned long at stored =
 -- `stored` is repairable once its length is set right at one place, or it is without that.
 abbrev pub Fits : (size checks : ℕ) (file stored : List ℕ) → Type 0
 Fits size checks file stored =
-    (at : ℕ) × IsRepairable size checks file (realigned (length (protect size checks file)) at stored)
+    (at : ℕ) × IsRepairable size checks file
+      (realigned (length (protect size checks file)) at stored)
 
 -- One run of `lost` bytes from `from_place` on is gone, and `others` stand in its place. Both have up to `checks / 4` bytes
 -- for each word, and either may be empty: then bytes were only added, or only lost. The rest is as it was written.
@@ -115,8 +116,7 @@ IsOneSplice size checks file stored from_place lost others =
     × (from_place + lost ≤ length (protect size checks file))
     × (lost ≤ checks / 4 * words size file)
     × (length others ≤ checks / 4 * words size file)
-    × (stored
-        ≡ take from_place (protect size checks file)
+    × (stored ≡ take from_place (protect size checks file)
           ++ others
           ++ drop (from_place + lost) (protect size checks file))
 
