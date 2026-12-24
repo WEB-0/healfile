@@ -35,7 +35,8 @@
 html[lang=en] .ko, html[lang=ko] .en,
 html:not([data-result=same]) .if-same, html:not([data-result=refused]) .if-refused, html[data-problem] .if-same, html[data-problem] .if-refused,
 html:not([data-hit=file]) .if-file, html:not([data-hit=added]) .if-added, html:not([data-hit=nothing]) .if-nothing,
-html:not([data-problem=large]) .if-large, html:not([data-problem=unreadable]) .if-unreadable, html:not([data-problem=broken]) .if-broken,
+html:not([data-problem=large]) .if-large, html:not([data-problem=unreadable]) .if-unreadable, html:not([data-problem=photo]) .if-photo,
+html:not([data-problem=broken]) .if-broken, html:not([data-result]) .of-wrong,
 html:not([data-own]) #sample, html[data-moved] .hint,
 html[data-hit=nothing] .hint, html[data-hit=nothing] .stretch::before, html[data-hit=nothing] .stretch::after { display: none }
 

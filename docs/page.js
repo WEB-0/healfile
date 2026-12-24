@@ -1,8 +1,8 @@
 // Shows what worker.js answers. All words are in index.html, and the attributes of <html> decide which ones show:
 // lang; data-result (same or refused); data-hit (what is damaged: the file, or only what healfile added to it, or nothing);
 // data-busy, until the newest result is there; data-own, with a file that isn't the sample; data-moved, once the stretch
-// was moved; data-problem, if the newest file can't be used. If it is too large or unreadable, the file before it stays.
-// If it is broken, the worker has failed, and nothing is shown.
+// was moved; data-problem, if the newest file can't be used. If it is too large or unreadable, or if it is the photo and
+// can't be loaded, the file before it stays. If it is broken, the worker has failed, and nothing is shown.
 const root = document.documentElement, state = root.dataset
 const $ = id => document.getElementById(id)
 const amount = $('amount'), place = $('place'), bar = $('bar')
@@ -136,16 +136,19 @@ function isText (bytes) {
   try { return !new TextDecoder('utf-8', { fatal: true }).decode(bytes).includes('\0') } catch { return false }
 }
 
-// Takes a file, or a promise of the sample, which has no name. The worker begins anew, and nothing of the file before is left.
+// Takes a file, or a promise of the photo, which has no name. The worker begins anew, and nothing of the file before is left.
 let asked = 0, opened = 0
 async function open (source) {
   if (!source) return
   const turn = ++asked, blob = await source
   let bytes, opens
-  if (blob.size <= LARGEST) bytes = await blob.arrayBuffer().then(buffer => new Uint8Array(buffer), () => null)
+  if (blob?.size <= LARGEST) bytes = await blob.arrayBuffer().then(buffer => new Uint8Array(buffer), () => null)
   if (bytes && blob.type.startsWith('image/')) opens = await picture(bytes, blob.type)
   if (turn < opened) return // One that was chosen later is already open.
-  if (!bytes) { state.problem = blob.size > LARGEST ? 'large' : 'unreadable'; return }
+  if (!bytes) {
+    if (turn === asked) state.problem = !blob ? 'photo' : blob.size > LARGEST ? 'large' : 'unreadable'
+    return
+  }
   opened = turn
   file = { name: blob.name, bytes, type: blob.type, kind: opens ? 'picture' : isText(bytes) ? 'text' : 'data' }
   worker?.terminate()
@@ -158,7 +161,9 @@ async function open (source) {
   offer()
   if (turn === asked) delete state.problem // Otherwise it is about one that was chosen later.
 }
-const sample = () => open(fetch('earth.jpg').then(answer => answer.blob()))
+// If the photo can't be loaded, a server may send a page about that instead.
+const photo = () => fetch('earth.jpg').then(answer => answer.blob()).then(blob => blob.type === 'image/jpeg' ? blob : null).catch(() => null)
+const sample = () => open(photo())
 
 // The worker can't be loaded, or memory has run out. Nothing of the file before may look like a result of this one.
 function fail ({ target }) {

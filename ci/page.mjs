@@ -8,16 +8,23 @@ import { protect, restore } from '../docs/heal.js'
 
 const DOCS = new URL('../docs/', import.meta.url)
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', jpg: 'image/jpeg', svg: 'image/svg+xml' }
+let missed = false
 const server = createServer(async (request, response) => {
-  // The same page is also at /broken/, where its worker is missing, and at /slow/, where the photo takes a second.
-  const [, fault, name] = /^\/(?:(broken|slow)\/)?(.*)/.exec(new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'))
+  // The same page is also at /broken/, where its worker is missing, at /slow/, where the photo takes a second, and at /lost/,
+  // where the photo is missing at first, and then the connection breaks.
+  const [, fault, name] = /^\/(?:(broken|slow|lost)\/)?(.*)/.exec(new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'))
   try {
     assert(fault !== 'broken' || name !== 'worker.js')
+    if (fault === 'lost' && name === 'earth.jpg') {
+      if (missed) return request.socket.destroy()
+      missed = true
+      throw new Error()
+    }
     if (fault === 'slow' && name === 'earth.jpg') await new Promise(done => setTimeout(done, 1000))
     const body = await readFile(new URL(name, DOCS))
     response.writeHead(200, { 'content-type': TYPES[name.split('.').pop()] }).end(body)
   } catch {
-    response.writeHead(404).end()
+    response.writeHead(404, { 'content-type': TYPES.html }).end('<!doctype html><h1>File not found</h1>')
   }
 })
 await new Promise(ready => server.listen(0, '127.0.0.1', ready))
@@ -29,7 +36,7 @@ async function open (locale, width, path = '') {
   const page = await browser.newPage({ locale, viewport: { width, height: 700 } })
   page.setDefaultTimeout(20_000)
   page.on('pageerror', error => complaints.push(error.message))
-  if (path !== 'broken/') {
+  if (path !== 'broken/' && path !== 'lost/') {
     // Firefox reports damaged pictures, and here they are meant to be damaged.
     page.on('console', message => message.type() === 'error' && !/Image corrupt or truncated/.test(message.text()) && complaints.push(message.text()))
     page.on('request', request => /^(blob:)?http:\/\/127\.0\.0\.1:/.test(request.url()) || complaints.push(`asks for ${request.url()}`))
@@ -219,6 +226,20 @@ await Promise.all([
     await drop(slow, 'large', 20_000_001)
     await slow.waitForSelector('#damaged img')
     assert(await slow.locator('.if-large').first().isVisible())
+  },
+  async function withoutPhoto () {
+    // What the server sends instead isn't taken for the photo, and an own file works all the same.
+    const page = await open('en-US', 1280, 'lost/'), lost = page.locator('.if-photo').first()
+    await lost.waitFor()
+    assert(!await page.locator('.if-same').first().isVisible() && await page.locator('#damaged').textContent() === '')
+    const text = Buffer.from('My own words. '.repeat(300))
+    await page.setInputFiles('#file', { name: 'words.txt', mimeType: 'text/plain', buffer: text })
+    await page.locator('.if-same').first().waitFor()
+    await page.locator('#sample').click()
+    await lost.waitFor()
+    await move(page, 'amount', 5, 'same')
+    await check(page, text)
+    assert(!await lost.isVisible())
   },
   async function languages () {
     for (const [locale, path, language] of [['ko-KR', '', 'ko'], ['en-US', '?lang=ko', 'ko'], ['fr-FR', '', 'en']]) {
