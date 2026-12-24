@@ -155,6 +155,7 @@ footer a { line-height: 44px }
 
 html[data-drop] .machine { outline: 6px dashed var(--damage); outline-offset: -6px }
 @media (hover: none) { .if-mouse { display: none } }
+@media (max-height: 500px) { .controls { position: static } } /* a phone on its side has no room to spare */
 
 @media (min-width: 760px) {
   :root { --edge: 0px; --gap: 8px; --plate: 32px; --bar: 46px; --funnel: clamp(48px, var(--high) * .08, 96px); --row: 1.6px; --column: 52px; --wide: min(100vw - 64px, max(680px, (var(--high) - 316px - var(--funnel)) * 8 / 3), 1240px) }

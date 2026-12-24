@@ -25,7 +25,8 @@ const complaints = []
 async function open (locale, width, path = '') {
   const page = await browser.newPage({ locale, viewport: { width, height: 700 } })
   page.setDefaultTimeout(20_000)
-  page.on('console', message => message.type() === 'error' && complaints.push(message.text()))
+  // Firefox reports damaged pictures, and here they are meant to be damaged.
+  page.on('console', message => message.type() === 'error' && !/Image corrupt or truncated/.test(message.text()) && complaints.push(message.text()))
   page.on('pageerror', error => complaints.push(error.message))
   page.on('request', request => /^(blob:)?http:\/\/127\.0\.0\.1:/.test(request.url()) || complaints.push(`asks for ${request.url()}`))
   await page.goto(home + path)
@@ -41,7 +42,7 @@ async function move (page, slider, value, result) {
   await done(page)
   assert.equal(await page.evaluate(() => document.documentElement.dataset.result), result, `${slider} at ${value}`)
 }
-const done = page => page.waitForFunction(() => !('busy' in document.documentElement.dataset))
+const done = page => page.waitForFunction(() => 'result' in document.documentElement.dataset && !('busy' in document.documentElement.dataset))
 
 // Restores the damaged copy that the page offers, and says whether that gives the original.
 async function downloadGives (page, original) {
@@ -50,11 +51,37 @@ async function downloadGives (page, original) {
   return original === null ? restored === null : restored !== null && original.equals(restored)
 }
 
+// How much of the picture in a frame looks different from the photo, and how much of it is empty, in percent.
+const compare = (page, frame) => page.evaluate(async frame => {
+  const photo = new Image()
+  photo.src = 'earth.jpg'
+  await photo.decode()
+  const [a, b] = [photo, document.querySelector(`#${frame} img`)].map(image => {
+    const canvas = document.createElement('canvas'), paper = canvas.getContext('2d')
+    canvas.width = 120
+    canvas.height = 90
+    if (image) paper.drawImage(image, 0, 0, 120, 90)
+    return paper.getImageData(0, 0, 120, 90).data
+  })
+  let different = 0, empty = 0
+  for (let i = 0; i < a.length; i += 4) {
+    if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) different++
+    if (b[i + 3] === 0) empty++
+  }
+  return { different: Math.round(different / a.length * 400), empty: Math.round(empty / a.length * 400) }
+}, frame)
+
 const earth = await readFile(new URL('earth.jpg', DOCS))
 const text = Buffer.from('Every line of this file is the same.\n'.repeat(500))
 await Promise.all([
   async function sample () {
     const page = await open('en-US', 1280)
+    await done(page)
+    await page.waitForSelector('#damaged img')
+    const damaged = await compare(page, 'damaged'), restored = await compare(page, 'restored')
+    console.log(`damaged picture: ${damaged.different} % looks different, ${damaged.empty} % is empty`)
+    assert(damaged.different > 20 && damaged.empty < 5)
+    assert.deepEqual(restored, { different: 0, empty: 0 })
     await move(page, 'amount', 6.2, 'same')
     assert(await downloadGives(page, earth))
     await move(page, 'amount', 6.3, 'refused')
