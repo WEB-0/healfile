@@ -5,8 +5,10 @@ Licensed under the Apache License, Version 2.0, which is in LICENSE.
 
 coilmend is from https://github.com/iluebbe/coilmend at commit 359ba97,
 Copyright 2026 the coilmend authors, under the same license. The copy leaves
-out only the tests: src/tests.rt, the lines about it in src/lib.rt, and a rule
-in BUILD.bazel. healfile/proofs/Distance.antt is its proofs/DistanceLaws.antt.
+out the tests: src/tests.rt, the lines about it in src/lib.rt, and a rule in
+BUILD.bazel. It also multiplies by tables, in src/field.rt, which is proved in
+proofs/TableGoals.antt. The proofs of the loop that did it before are left out
+of proofs/. healfile/proofs/Distance.antt is its proofs/DistanceLaws.antt.
 ci/toolchain.sh and ci/toolchain.env are adapted from it too.
 
 The file Guarantee.antt in protect/proofs and in restore/proofs is adapted from

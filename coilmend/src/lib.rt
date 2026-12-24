@@ -1,6 +1,6 @@
 //! Reed-Solomon codes over bytes, as QR codes use them. Each function equals its definition in `specs/`.
 //!
-//! This is a copy, which leaves out only the tests. `NOTICE` says where it is from.
+//! This is a copy without the tests, and it multiplies by tables. `NOTICE` says where it is from.
 
 #![targets("x86_64-linux")]
 #![total]

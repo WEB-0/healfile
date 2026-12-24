@@ -10,11 +10,11 @@ from std.Logic use ◌≢◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- Whether a test holds for every number below `n`.
-abbrev all : (n : ℕ) → (ℕ → Bool) → Bool
+abbrev pub all : (n : ℕ) → (ℕ → Bool) → Bool
 all zero _ = true
 all (suc n) test = test n && all n test
 
-all-holds : (n : ℕ) (test : ℕ → Bool) → all n test ≡ true → (i : ℕ) → i < n → test i ≡ true
+pub all-holds : (n : ℕ) (test : ℕ → Bool) → all n test ≡ true → (i : ℕ) → i < n → test i ≡ true
 all-holds zero test holds i small = absurd omega
 all-holds (suc n) test holds i small = grind (all-holds n test)
 

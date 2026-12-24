@@ -1,0 +1,49 @@
+-- The goals of `times`, which multiplies by tables. They are right for every two bytes, as trying them all shows.
+
+from RattleGenerated.Prelude use ThisTarget
+mod TableGoals {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.coilmend.crate.contracts {𝓁} use field-LOGARITHMS-value, field-POWERS-value
+from Rattle.coilmend.crate.needs use field-times-in_bounds-value-3-goal, field-times-returns-goal
+from Rattle.coilmend.crate.proofs.LoopLaws use get-of-found
+from Rattle.coilmend.specs.Field use times
+from Rattle.coilmend.specs.Lemmas.Field use all, all-holds
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or
+from std.Bool use Bool, true, ◌&&◌
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- Where the product is.
+abbrev place : (a b : ℕ) → ℕ
+place a b = get_or field-LOGARITHMS-value a 0 + get_or field-LOGARITHMS-value b 0
+
+abbrev is_right : (a b : ℕ) → Bool
+is_right a b = ltb (place a b) 1025 && eqb (get_or field-POWERS-value (place a b) 0) (times a b)
+
+all-right : all 256 (λ a. all 256 (is_right a)) ≡ true
+all-right = refl
+
+mod _ (a b x y : ℕ) (small-a : a < 256) (small-b : b < 256)
+    (first : get_elem? field-LOGARITHMS-value a ≡ some x)
+    (second : get_elem? field-LOGARITHMS-value b ≡ some y) where
+  right : (x + y < 1025) × (get_or field-POWERS-value (x + y) 0 ≡ times a b)
+  right =
+      let row : all 256 (is_right a) ≡ true =
+        all-holds 256 (λ a. all 256 (is_right a)) all-right a small-a in
+      grind only
+        (all-holds 256 (is_right a) row b small-b, get-of-found field-LOGARITHMS-value a x first,
+          get-of-found field-LOGARITHMS-value b y second)
+
+pub field-times-in_bounds-value-3 : field-times-in_bounds-value-3-goal {𝓁}
+field-times-in_bounds-value-3 known =
+    (right known.args.a known.args.b known.element-value.value known.element-value-2.value
+      known.ranges.a known.ranges.b known.element-value.is known.element-value-2.is).0
+
+pub field-times-returns : field-times-returns-goal {𝓁}
+field-times-returns known =
+    let x = known.element-value.value in
+    let y = known.element-value-2.value in
+    sym (get-of-found field-POWERS-value (x + y) known.element-value-3.value known.element-value-3.is)
+    ∙ (right known.args.a known.args.b x y known.ranges.a known.ranges.b known.element-value.is
+        known.element-value-2.is).1

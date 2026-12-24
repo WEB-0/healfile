@@ -5,7 +5,7 @@ from Rattle.coilmend.crate.proofs.LoopLaws use replaced
 from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.coilmend.specs.Code use
     generator, grow, remainder, remainder_from, step, value, value_from
-from Rattle.coilmend.specs.Field use power, squares, times, times_bits
+from Rattle.coilmend.specs.Field use power, squares, times
 from Rattle.coilmend.specs.Gaps use filled, gaps_of, total, weight
 from Rattle.coilmend.specs.Mend use
     ArePresent, combine, cut, cuts, dot, evaluate, torn, torn_more, units, values, weighed
@@ -14,15 +14,6 @@ from native.List use drop, get_or, length, replicate
 from std.List use [], map, ◌++◌, ◌∷◌
 from std.Option use none
 from std.Path use ◌≡◌
-
--- What was added up, and then the product of what is left, is the product of it all.
-abbrev pub field-times : given.field-times-given
-field-times = record {
-  bits = λ now.
-      (now.bits-counter ≤ 8)
-      × (bit_xor now.product (times_bits (8 - now.bits-counter) now.part now.left)
-          ≡ times now.a now.b);
-}
 
 abbrev pub field-inverse : given.field-inverse-given
 field-inverse = record {

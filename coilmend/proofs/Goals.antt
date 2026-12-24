@@ -8,8 +8,7 @@ from Rattle.coilmend.crate.needs use
     code-parity-returns-clause-valid-goal, code-remainder-loop-byte-preserved-goal,
     code-step-loop-i-preserved-goal, code-step-returns-goal, field-double-returns-goal,
     field-inverse-returns-goal, field-inverse-squares-init-goal,
-    field-inverse-squares-preserved-goal, field-times-bits-init-goal,
-    field-times-bits-preserved-goal, field-times-returns-goal, gaps-fill-loop-i-preserved-goal,
+    field-inverse-squares-preserved-goal, gaps-fill-loop-i-preserved-goal,
     gaps-fill-returns-goal, gaps-fill-returns-then-not-is_codeword-goal,
     gaps-weight-loop-place-init-goal, gaps-weight-loop-place-preserved-goal,
     gaps-weight-returns-goal, mend-dot-pairs-init-goal, mend-dot-pairs-preserved-goal,
@@ -19,7 +18,7 @@ from Rattle.coilmend.crate.proofs.GapsLaws use weight-small
 from Rattle.coilmend.crate.proofs.LoopLaws use
     byte-at, bytes-of-items, dot-done, dot-next, double-high, fill-end, fill-next, get-of-found,
     get-past, grow-done, grow-next, inverse-done, inverse-next, not-codeword, step-done, step-next,
-    times-done, times-next, torn-byte, torn-gap, weight-next
+    torn-byte, torn-gap, weight-next
 from Rattle.coilmend.crate.proofs.MendLaws use mend-complete, mend-sound
 from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.coilmend.specs.Code use is_codeword, parity, value
@@ -44,29 +43,6 @@ field-double-returns known = elim known.if-a-lt128.branch [
   | inl way ↦ grind
   | inr way ↦ grind (double-high known.args.a omega omega)
 ]
-
-pub field-times-bits-init : field-times-bits-init-goal {𝓁}
-field-times-bits-init known = (omega, zero-bit_xor (times known.args.a known.args.b))
-
-pub field-times-bits-preserved : field-times-bits-preserved-goal {𝓁}
-field-times-bits-preserved known =
-    let product = known.bits.product in
-    let part = known.bits.part in
-    let left = known.bits.left in
-    let added : known.if-left-eq1.product ≡ cond (eqb (left % 2) 1) (bit_xor product part) product =
-      elim known.if-left-eq1.branch [
-        | inl way ↦ grind only (way.if-left-eq1.is, way.product-is, way.product.is)
-        | inr way ↦ grind only (way.if-left-eq1.is, way.product-is)
-      ] in
-    times-next known.bits.bits-counter ((known.bits.bits-counter + 1) % 256) product part left
-      known.if-left-eq1.product known.double-part.result known.left.result
-      (times known.args.a known.args.b) refl known.bits-test.is added
-      known.double-part.ensures.value known.left.is known.bits.invariant.1
-
-pub field-times-returns : field-times-returns-goal {𝓁}
-field-times-returns known =
-    times-done known.bits.bits-counter known.bits.product known.bits.part known.bits.left
-      (times known.args.a known.args.b) known.bits-test.is known.bits.invariant.1
 
 pub field-inverse-squares-init : field-inverse-squares-init-goal {𝓁}
 field-inverse-squares-init known =

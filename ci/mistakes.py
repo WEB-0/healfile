@@ -18,11 +18,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROTECT = "protect/src/main.rt"
 RESTORE = "restore/src/main.rt"
 LIBRARY = "healfile/src/lib.rt"
+FIELD = "coilmend/src/field.rt"
 
 # Where the refusal has to come from, as Rattle prints it.
 IN_PROTECT = "--> protect/proofs/Lib.antt:"
 IN_RESTORE = "--> restore/proofs/Lib.antt:"
 IN_LIBRARY = "--> healfile/proofs/Goals.antt:"
+IN_TABLES = "--> coilmend/proofs/TableGoals.antt:"
 
 # The file, what is wrong with it, the right text, the wrong text, and where that has to be refused.
 MISTAKES = [
@@ -44,6 +46,7 @@ MISTAKES = [
         "`nearest` has goals that its tactic doesn't prove",
     ),
     (LIBRARY, "counts the words wrongly at the end", "file.len() / SIZE + 1 != n", "file.len() / SIZE != n", IN_LIBRARY),
+    (FIELD, "has one wrong number in a table", "512, 0, 1, 25,", "512, 0, 1, 26,", IN_TABLES),
 ]
 
 

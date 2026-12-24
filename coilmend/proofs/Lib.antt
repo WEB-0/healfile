@@ -6,6 +6,7 @@ pub mod Goals
 mod LoopLaws
 mod MendLaws
 mod RootLaws
+pub mod TableGoals
 pub mod TornGoals
 mod TornLaws
 mod VectorLaws

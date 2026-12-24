@@ -1,16 +1,16 @@
 -- What one round of each loop does. The invariants in `Invariants` rest on it.
 
-from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.crate.proofs.GapsLaws use codeword-of-true, weight-small
 from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.coilmend.specs.Code use IsCodeword, add, grow, is_codeword, scale, step
-from Rattle.coilmend.specs.Field use double, power, squares, times, times_bits
+from Rattle.coilmend.specs.Field use double, power, squares, times
 from Rattle.coilmend.specs.Gaps use fill, filled, gaps_of, if_codeword, missing, weight
 from Rattle.coilmend.specs.Lemmas.Code use length-grow, length-scale, length-step
 from Rattle.coilmend.specs.Lemmas.Field use
     one-times, sum-small, times-one, times-small, times_assoc
 from Rattle.coilmend.specs.Mend use ArePresent, dot, evaluate, torn, torn_more, weighed
-from native.Bits use bit_xor-zero, bit_xor_assoc, zero-bit_xor
+from native.Bits use bit_xor-zero, bit_xor_assoc
 from native.Bool use eqb, ltb
 from native.List use
     drop, get_elem?, get_or, length, length-append, length-drop, length-set, replicate, set, take
@@ -34,19 +34,6 @@ doubled-below (suc n) holds a small = grind (doubled-below n)
 
 pub double-high : (a : ℕ) → 128 ≤ a → a < 256 → bit_xor ((a - 128) * 2) 29 ≡ double a
 double-high a high small = grind (doubled-below 256 refl a small)
-
-pub times-round : (product bits a b : ℕ)
-    → bit_xor
-        (cond (eqb (b % 2) 1) (bit_xor product a) product)
-        (times_bits bits (double a) (b / 2))
-      ≡ bit_xor product (times_bits (suc bits) a b)
-times-round product bits a b = go (eqb (b % 2) 1)
-  where
-    go : (odd : Bool)
-        → bit_xor (cond odd (bit_xor product a) product) (times_bits bits (double a) (b / 2))
-          ≡ bit_xor product (bit_xor (cond odd a 0) (times_bits bits (double a) (b / 2)))
-    go true = bit_xor_assoc product a (times_bits bits (double a) (b / 2))
-    go false = grind only zero-bit_xor
 
 -- A list that is replaced from the front, up to `i`.
 abbrev pub replaced : (i : ℕ) (new old : List ℕ) → List ℕ
@@ -395,38 +382,7 @@ not-codeword count word answer is damaged = go (is_codeword count word) refl
     go false _ = refl
     go true holds = absurd (grind only (is, damaged (codeword-of-true count word holds)))
 
--- The loops over a field's bits and squares, whose counter is a `u8`.
-
-pub times-next : (count next product part left product-after part-after left-after whole : ℕ)
-    → next ≡ (count + 1) % 256
-    → count < 8
-    → product-after ≡ cond (eqb (left % 2) 1) (bit_xor product part) product
-    → part-after ≡ double part
-    → left-after ≡ left / 2
-    → bit_xor product (times_bits (8 - count) part left) ≡ whole
-    → (next ≤ 8) × (bit_xor product-after (times_bits (8 - next) part-after left-after) ≡ whole)
-times-next count next product part left product-after part-after left-after whole next-is some-left
-      product-is part-is left-is before =
-    let bits = 8 - next in
-    let more : 8 - count ≡ suc bits = omega only (next-is, some-left) in
-    let added = cond (eqb (left % 2) 1) (bit_xor product part) product in
-    (omega only (next-is, some-left),
-      ap (λ it. bit_xor it (times_bits bits part-after left-after)) product-is
-        ∙ ap (λ it. bit_xor added (times_bits bits it left-after)) part-is
-        ∙ ap (λ it. bit_xor added (times_bits bits (double part) it)) left-is
-        ∙ times-round product bits part left
-        ∙ ap (λ n. bit_xor product (times_bits n part left)) (sym more)
-        ∙ before)
-
-pub times-done : (count product part left whole : ℕ)
-    → 8 ≤ count
-    → bit_xor product (times_bits (8 - count) part left) ≡ whole
-    → product ≡ whole
-times-done count product part left whole all before =
-    let none-left : 8 - count ≡ 0 = omega only all in
-    sym (bit_xor-zero product)
-    ∙ ap (λ n. bit_xor product (times_bits n part left)) (sym none-left)
-    ∙ before
+-- The loop over a field's squares, whose counter is a `u8`.
 
 pub inverse-next : (count next product square product-after square-after whole : ℕ)
     → next ≡ (count + 1) % 256
