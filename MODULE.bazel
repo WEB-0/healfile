@@ -1,0 +1,6 @@
+"""healfile: a file that comes back after it was damaged."""
+
+module(name = "healfile")
+
+# No registry has Rattle. user.bazelrc says where it is.
+bazel_dep(name = "rattle")

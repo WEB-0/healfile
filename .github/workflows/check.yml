@@ -1,0 +1,62 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The proofs about the format. This builds the proof checker from the official source.
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/toolchain.sh source
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: antt
+        with:
+          path: ~/antt
+          key: antt-${{ hashFiles('ci/toolchain.env') }}
+      - name: Build AnTT
+        if: steps.antt.outputs.cache-hit != 'true'
+        run: |
+          cd ../rattle/antt
+          rustup show active-toolchain || rustup toolchain install
+          cargo build --release --locked -p antt -p antt-core
+          install -D -t ~/antt target/release/antt target/release/antt-core
+      - run: PATH=$HOME/antt:$PATH ci/format.sh
+
+  # The programs, with their proofs down to the bytes of the executables.
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/toolchain.sh
+      # The proofs of Rattle's own library take most of the time, so this keeps what has passed.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/bazel-disk
+          key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: programs-${{ hashFiles('ci/toolchain.env') }}-
+      - run: echo "common --disk_cache=$HOME/bazel-disk" >> user.bazelrc
+      - run: ci/programs.sh
+      - run: ci/mistakes.py
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: "!cancelled()"
+        with:
+          path: ~/bazel-disk
+          key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}

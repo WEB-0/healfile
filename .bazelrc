@@ -1,0 +1,6 @@
+common --experimental_convenience_symlinks=ignore
+build --incompatible_strict_action_env
+build --sandbox_default_allow_network=false
+
+# Says where Rattle is. ci/toolchain.sh writes it.
+try-import %workspace%/user.bazelrc

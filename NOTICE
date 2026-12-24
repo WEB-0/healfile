@@ -7,3 +7,8 @@ math/src/coilmend holds proofs from https://github.com/iluebbe/coilmend at
 commit 359ba97, Copyright 2026 the coilmend authors, under the same license.
 The proofs are unchanged. The lists of modules (specs.antt, crate.antt,
 crate/proofs.antt and coilmend.antt) were written for the new folder layout.
+
+passthrough is adapted from rattle/examples/zlib of
+https://github.com/anthropics/rattle at commit 3237c1496,
+Copyright 2026 Anthropic PBC, under the same license. ci/toolchain.sh is
+adapted from coilmend.
