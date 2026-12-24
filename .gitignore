@@ -1,4 +1,5 @@
 __pycache__/
 /bazel-*
+/dist/
 /user.bazelrc
 /MODULE.bazel.lock
