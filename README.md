@@ -63,7 +63,7 @@ gh attestation verify healfile-v0.1.0-x86_64-linux.tar.gz --repo WEB-0/healfile
 Building takes 16 GB of memory, and about a quarter of an hour the first time. The programs are then `bazel-bin/protect/protect` and `bazel-bin/restore/restore`.
 
 ```sh
-git clone https://github.com/WEB-0/healfile.git
+git clone --branch v0.1.0 https://github.com/WEB-0/healfile.git
 cd healfile
 ci/toolchain.sh                        # puts Rattle next to this folder, and bazel if you have none
 export PATH=$PATH:$PWD/../rattle/bin
@@ -95,7 +95,7 @@ You don't have to read the proofs, since every build checks them. To know what t
 - the format in [Format.antt](healfile/specs/Format.antt), with the bytes for repair in [Code.antt](coilmend/specs/Code.antt) and [Field.antt](coilmend/specs/Field.antt), `differences` in [Mend.antt](coilmend/specs/Mend.antt) and `AreBytes` in [Bytes.antt](coilmend/specs/Bytes.antt)
 - what the four theorems say in [Promises.antt](healfile/proofs/Promises.antt)
 
-[GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions), and once a week from nothing. It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the four theorems](ci/format.sh) with what they said before.
+[GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions). It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the four theorems](ci/format.sh) with what they said before.
 
 ### What you still have to trust
 

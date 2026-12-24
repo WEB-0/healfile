@@ -6,6 +6,12 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's#^curl .*/releases/download/\([^/]*\)/.*#\1#p' README.md) # the one that README.md offers
 folder=healfile-$version
 
+# No page may speak of another version.
+if grep -noE 'v?[0-9]+\.[0-9]+\.[0-9]+' README.md README.ko.md FORMAT.md ci/notes.md | grep -vE ":v?${version#v}$"; then
+  echo "error: this isn't $version" >&2
+  exit 1
+fi
+
 rm -rf dist
 mkdir -p "dist/$folder/python"
 install -m 755 bazel-bin/protect/protect bazel-bin/restore/restore "dist/$folder"
@@ -36,8 +42,8 @@ done
   cd "$OLDPWD"
 } > "dist/$folder/THIRD_PARTY.txt"
 
-# The same files always make the same archive.
+# The same commit always makes the same archive.
 cd dist
-tar --create --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" "$folder" |
-  gzip --best --no-name > "$folder-x86_64-linux.tar.gz"
+tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=go+u,go-w \
+  --mtime="@$(git log -1 --format=%ct)" "$folder" | gzip --best --no-name > "$folder-x86_64-linux.tar.gz"
 sha256sum "$folder"/{protect,restore} "$folder-x86_64-linux.tar.gz"

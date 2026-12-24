@@ -63,7 +63,7 @@ gh attestation verify healfile-v0.1.0-x86_64-linux.tar.gz --repo WEB-0/healfile
 직접 빌드하려면 메모리 16GB가 필요하고, 처음에는 15분쯤 걸립니다. 만들어진 프로그램은 `bazel-bin/protect/protect`와 `bazel-bin/restore/restore`입니다.
 
 ```sh
-git clone https://github.com/WEB-0/healfile.git
+git clone --branch v0.1.0 https://github.com/WEB-0/healfile.git
 cd healfile
 ci/toolchain.sh                        # 이 폴더 옆에 Rattle을 받는다. bazel이 없으면 그것도 받는다
 export PATH=$PATH:$PWD/../rattle/bin
@@ -95,7 +95,7 @@ bazel build //protect //restore        # 증명을 모두 검사하며 빌드한
 - 파일 형식을 정의한 [Format.antt](healfile/specs/Format.antt), 복구용 바이트를 정의한 [Code.antt](coilmend/specs/Code.antt)와 [Field.antt](coilmend/specs/Field.antt), 그리고 [Mend.antt](coilmend/specs/Mend.antt)의 `differences`와 [Bytes.antt](coilmend/specs/Bytes.antt)의 `AreBytes`
 - 네 가지 정리의 내용이 적힌 [Promises.antt](healfile/proofs/Promises.antt)
 
-[변경할 때마다 GitHub가 전부 빌드하고](https://github.com/WEB-0/healfile/actions), 일주일에 한 번은 처음부터 다시 합니다. 파일을 망가뜨려 가며 [두 프로그램을 실제로 돌려](ci/damage.py) 보고, 코드에 [일부러 실수를 심어서](ci/mistakes.py) 증명 검사에서 걸리는지 확인하고, 네 가지 정리의 내용이 [전과 달라지지 않았는지](ci/format.sh)도 확인합니다.
+[변경할 때마다 GitHub가 전부 빌드합니다](https://github.com/WEB-0/healfile/actions). 파일을 망가뜨려 가며 [두 프로그램을 실제로 돌려](ci/damage.py) 보고, 코드에 [일부러 실수를 심어서](ci/mistakes.py) 증명 검사에서 걸리는지 확인하고, 네 가지 정리의 내용이 [전과 달라지지 않았는지](ci/format.sh)도 확인합니다.
 
 ### 그래도 믿어야 하는 것
 

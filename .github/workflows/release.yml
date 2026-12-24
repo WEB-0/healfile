@@ -1,7 +1,12 @@
 name: release
 
 # Releases the version that README.md offers for download. A person starts this by hand on GitHub: Actions, release,
-# Run workflow. If anything is wrong, it stops before the release.
+# Run workflow. It doesn't wait for the workflow "python", so look at the last run of that first. If a proof, the build
+# or the archive is wrong, it stops before the release. Only the job "download" comes after it.
+#
+# For the next version, put the new pages on a branch, start this there, and move main to it once the release is out. So
+# main never offers a download that doesn't exist yet. A change to the workflows on main can't stop the release then
+# either: GitHub refuses one if its workflows are no longer on any branch.
 on: workflow_dispatch
 
 permissions:
@@ -29,6 +34,16 @@ jobs:
         with:
           name: dist
           path: dist
+      # gh would also release these files under a tag that is there already, at whatever commit that is.
+      - run: |
+          folder=$(basename dist/*/)
+          version=${folder#healfile-}
+          tag=$(git ls-remote origin "refs/tags/$version")
+          if [ "$tag" ] && [ "${tag:0:40}" != "$GITHUB_SHA" ]; then
+            echo "error: $version is already the tag of another commit" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_ENV"
       # Signs that this workflow made these files from this commit.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -38,9 +53,7 @@ jobs:
             dist/*/restore
       # This also makes the tag.
       - run: |
-          folder=$(basename dist/*/)
-          version=${folder#healfile-}
-          gh release create "$version" "dist/$folder-x86_64-linux.tar.gz" \
+          gh release create "$version" "dist/healfile-$version-x86_64-linux.tar.gz" \
             --target "$GITHUB_SHA" --title "healfile $version" --notes-file ci/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
