@@ -28,6 +28,8 @@ bazel-bin/protect/protect < 사진.jpg > 사진.heal
 bazel-bin/restore/restore < 사진.heal > 되살린사진.jpg
 ```
 
+GitHub의 컴퓨터에서 20MB 파일로 재 보니 `protect`는 1초, `restore`는 2.3초 걸렸습니다. 6%를 덮어쓴 파일을 되살릴 때는 14.5초 걸렸습니다.
+
 | 종료 코드 | 뜻 |
 |---|---|
 | 0 | 성공 |

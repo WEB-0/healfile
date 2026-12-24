@@ -28,6 +28,8 @@ bazel-bin/protect/protect < photo.jpg > photo.heal
 bazel-bin/restore/restore < photo.heal > photo-again.jpg
 ```
 
+With a file of 20 MB on GitHub's machines, `protect` took 1 second, and `restore` 2.3. It took 14.5 with 6 % overwritten.
+
 | Status | Means |
 |---|---|
 | 0 | It worked. |
