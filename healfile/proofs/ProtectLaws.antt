@@ -1,15 +1,16 @@
 -- What `protect` writes is the format.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
 from Rattle.healfile.crate.proofs.FormatLaws use get-table, height-fits, length-table, same-table
 from Rattle.healfile.specs.Format use padded, protect, table, word, words
 from Rattle.healfile.specs.Steps use woven
-from native.List use get_or, length, length-append, replicate, take, take_of_length-le
+from native.List use
+    get_or, length, length-append, length-replicate, length-take, replicate, take, take_of_length-le
 from native.Nat use mod-lt
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Path use ap, ◌∙◌, ◌≡◌
 
-pub woven-words : (file : List ℕ) (parts : List (List ℕ))
+woven-words : (file : List ℕ) (parts : List (List ℕ))
     → parts ≡ table (words 223 file) (word 223 32 (words 223 file) (padded 223 file))
     → woven (255 * words 223 file) parts ≡ protect 223 32 file
 woven-words file parts are =
@@ -25,7 +26,7 @@ woven-words file parts are =
               ∙ get-table n part (at % n) [] (mod-lt at omega))
 
 -- The file, a 1, and as many zeros as `resize` adds.
-pub resized : (file : List ℕ) (n : ℕ)
+resized : (file : List ℕ) (n : ℕ)
     → n ≡ words 223 file
     → take (223 * n) (file ++ [ 1 ]) ++ replicate (223 * n - length (file ++ [ 1 ])) 0
       ≡ padded 223 file
@@ -36,3 +37,38 @@ resized file n is =
       (take_of_length-le (file ++ [ 1 ]) (omega (is, long, fits)))
     ∙ append_assoc file [ 1 ] (replicate (223 * n - length (file ++ [ 1 ])) 0)
     ∙ ap (λ k. file ++ 1 ∷ replicate k 0) (omega (is, long))
+
+pub length-resized :
+    (list : List ℕ) (n : ℕ) → length (take n list ++ replicate (n - length list) 0) ≡ n
+length-resized list n = omega (length-append (take n list) (replicate (n - length list) 0),
+    length-take n list, length-replicate {A = ℕ} (n - length list) 0)
+
+-- What `protect` has made before it starts with the words.
+pub body-of : (file empty with-file with-one body : List ℕ) (size n : ℕ)
+    → size ≡ length file
+    → n ≡ size / 223 + 1
+    → empty ≡ []
+    → with-file ≡ empty ++ file
+    → with-one ≡ with-file ++ [ 1 ]
+    → body ≡ take (223 * n) with-one ++ replicate (223 * n - length with-one) 0
+    → (n ≡ words 223 file) × (body ≡ padded 223 file)
+body-of file empty with-file with-one body size n long count nothing one two three =
+    let same : n ≡ words 223 file = count ∙ ap (λ s. s / 223 + 1) long in
+    let so-far : with-one ≡ file ++ [ 1 ] =
+      two ∙ ap (λ it. it ++ [ 1 ]) (one ∙ ap (λ it. it ++ file) nothing) in
+    (same,
+      three
+        ∙ ap (λ it. take (223 * n) it ++ replicate (223 * n - length it) 0) so-far
+        ∙ resized file n same)
+
+pub all-written : (file body : List ℕ) (n : ℕ) (parts : List (List ℕ))
+    → n ≡ words 223 file
+    → body ≡ padded 223 file
+    → parts ≡ table n (word 223 32 n body)
+    → woven (255 * n) parts ≡ protect 223 32 file
+all-written file body n parts count is are =
+    ap (λ m. woven (255 * m) parts) count
+    ∙ woven-words file parts (
+        are
+        ∙ ap (λ m. table m (word 223 32 m body)) count
+        ∙ ap (λ it. table (words 223 file) (word 223 32 (words 223 file) it)) is)

@@ -1,16 +1,93 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Prim.Native.Nat use ℕ
+from Rattle.cli.specs use Moved
+from Rattle.cli.specs.Filter use Exits, NoneFailed, ReadAll
+from Rattle.healfile.specs.Format use IsRepairable, Restores
 use Rattle.restore.crate.needs {𝓁} as needs
 from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Io use Exchange, bytes_in
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Option use Option, none, some, some-injective
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- What `read_input` promises, if it gave the stored bytes.
+moved : (calls : List Exchange) (result : Option (List ℕ)) (stored : List ℕ)
+    → result ≡ some stored
+    → elim result [ some input ↦ Moved calls input [] × ReadAll calls | none ↦ ¬ NoneFailed calls ]
+    → Moved calls stored [] × ReadAll calls
+moved calls result stored is =
+    subst
+      (λ it. elim it [
+        | some input ↦ Moved calls input [] × ReadAll calls
+        | none ↦ ¬ NoneFailed calls
+      ])
+      is
+
+-- Calls that end well with one meaning of "right" do so with another that follows from it.
+exits : (IsRight Follows : (input output : List ℕ) → Type 0) (calls : List Exchange) (status : ℕ)
+    → ((input output : List ℕ) → IsRight input output → Follows input output)
+    → Exits IsRight calls status
+    → Exits Follows calls status
+exits IsRight Follows calls status follows it =
+    (λ well. ((it.0 well).0, follows _ _ (it.0 well).1), it.1)
+
+none-some : (file : List ℕ) → none ≡ some file → ⊥
+none-some file is = absurd cc
 
 pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
 main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
 
 pub main-returns-else-restore : needs.main-returns-else-restore-goal
 main-returns-else-restore known _ ends =
-    record { plain = tt; io = rw (only_own ends) {! known.read_input-stored.ensures.io !} }
+    let read =
+      moved known.read_input-stored.io known.read_input-stored.result known.in-Some.field-0
+        known.in-Some.is known.read_input-stored.ensures.io in
+    record {
+      plain = tt;
+      io =
+          rw (only_own ends)
+            (λ _. (read.1,
+                inr (refl, read.0.wrote,
+                  λ file are fits. none-some file (
+                    sym known.in-None-restore.is
+                    ∙ known.restore-file.ensures.found file are (
+                        subst (IsRepairable 223 32 file)
+                          (read.0.read ∙ sym known.deref.ensures.value) fits)))),
+              λ failed. absurd (failed read.0.well));
+    }
 
 pub main-returns : needs.main-returns-goal
 main-returns known _ ends =
-    record { plain = tt; io = rw (only_own ends) {! known.write_output.ensures.io !} }
+    let before = known.read_input-stored.io in
+    let status = known.write_output.result in
+    let stored = known.deref.result.now in
+    let file = known.in-Some-restore.field-0 in
+    let read =
+      moved before known.read_input-stored.result known.in-Some.field-0 known.in-Some.is
+        known.read_input-stored.ensures.io in
+    record {
+      plain = tt;
+      io = rw (only_own ends) (
+          exits
+            (λ input output.
+              (status ≡ 0) × (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
+            (Restores status) known.write_output.io status
+            (λ input output it.
+              let is-input : input ≡ stored = it.1 ∙ read.0.read ∙ sym known.deref.ensures.value in
+              let is-output : output ≡ file = it.2 ∙ known.deref-2.ensures.value in
+              inl (it.0,
+                subst (IsRepairable 223 32 output) (sym is-input) (
+                  subst (λ o. IsRepairable 223 32 o stored) (sym is-output)
+                    (known.restore-file.ensures.fits file known.in-Some-restore.is)),
+                λ other are fits.
+                  is-output
+                  ∙ some-injective file other (
+                      sym known.in-Some-restore.is
+                      ∙ known.restore-file.ensures.found other are
+                          (subst (IsRepairable 223 32 other) is-input fits))))
+            known.write_output.ensures.io);
+    }

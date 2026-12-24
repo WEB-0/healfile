@@ -14,12 +14,12 @@ from Rattle.healfile.specs.Steps use
 from native.List use get_or, length, length-append, length-replicate, replicate
 from native.Nat use mod-lt
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some, some-injective
+from std.Option use Option, some, some-injective
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- If a file fits, then its words are the valid ones near the columns.
 
-pub right-length :
+right-length :
     (file stored : List ℕ) → IsRepairable 223 32 file stored → length stored ≡ 255 * words 223 file
 right-length file stored fits =
     fits.1
@@ -27,7 +27,7 @@ right-length file stored fits =
       get_or (word 223 32 (words 223 file) (padded 223 file) (at % words 223 file))
         (at / words 223 file) 0
 
-pub near-words : (file stored : List ℕ) (which : ℕ)
+near-words : (file stored : List ℕ) (which : ℕ)
     → AreBytes file
     → IsRepairable 223 32 file stored
     → which < words 223 file
@@ -75,7 +75,7 @@ body-back n body parts some-words long count same =
     ∙ ap (λ m. table m λ at. get_or body at 0) (sym long)
     ∙ table-get body
 
-pub only-file : (file stored : List ℕ) (n : ℕ) (parts : List (List ℕ))
+only-file : (file stored : List ℕ) (n : ℕ) (parts : List (List ℕ))
     → AreBytes file
     → IsRepairable 223 32 file stored
     → length stored ≡ 255 * n
@@ -108,7 +108,7 @@ of-unpadded body file is = go (seen body) is
     go only_zeros is = absurd cc
     go neither is = absurd cc
 
-pub found-fits : (file stored : List ℕ) (parts : List (List ℕ))
+found-fits : (file stored : List ℕ) (parts : List (List ℕ))
     → AreBytes stored
     → length stored ≡ 255 * words 223 file
     → length parts ≡ words 223 file
@@ -158,3 +158,59 @@ found-fits file stored parts are long count mended back =
         subst (λ it. differences (column 255 n stored which) it * 2 ≤ 32)
           (sym (column-of-protect 223 32 file which small ∙ is-word which small))
           (near which small).2))
+
+-- ---- The same, as the code meets it
+
+-- It takes the length twice, as `size` and `again`.
+pub whole-words : (stored : List ℕ) (size again n : ℕ)
+    → size ≡ length stored
+    → size % 255 ≡ 0
+    → again ≡ length stored
+    → n ≡ again / 255
+    → length stored ≡ 255 * n
+whole-words stored size again n one whole two count = omega
+
+pub no-whole-words : (file stored : List ℕ) (size : ℕ)
+    → size ≡ length stored
+    → ¬ (size % 255 ≡ 0)
+    → ¬ IsRepairable 223 32 file stored
+no-whole-words file stored size is not-whole fits =
+    not-whole (omega (is, right-length file stored fits))
+
+mod _ (stored : List ℕ) (n : ℕ) (parts shown : List (List ℕ)) (body : List ℕ) (it : Option (List ℕ))
+    (long : length stored ≡ 255 * n) (mended : (length parts ≡ n) × AreMended n stored parts)
+    (same : shown ≡ parts) (is-body : body ≡ woven (223 * n) shown)
+    (is-it : it ≡ unpadded body) where
+  it-is : it ≡ unpadded (woven (223 * n) parts)
+  it-is = is-it ∙ ap unpadded (is-body ∙ ap (woven (223 * n)) same)
+
+  pub it-is-the-file :
+      (file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → it ≡ some file
+  it-is-the-file file are fits =
+      it-is ∙ only-file file stored n parts are fits long mended.0 mended.1
+
+  -- `size` is the length of what stood before the 1.
+  mod _ (found : List ℕ) (size : ℕ) (is-found : it ≡ some found)
+      (is-size : size ≡ length found) where
+    pub it-fits :
+        AreBytes stored
+        → size / 223 + 1 ≡ n
+        → (file : List ℕ) → some found ≡ some file
+        → IsRepairable 223 32 file stored
+    it-fits are count file is =
+        let same-file : found ≡ file = some-injective found file is in
+        let words-are : n ≡ words 223 file =
+          sym count ∙ ap (λ s. s / 223 + 1) (is-size ∙ ap length same-file) in
+        (found-fits file stored parts are (long ∙ ap (λ m. 255 * m) words-are)
+          (mended.0 ∙ words-are) (subst (λ m. AreMended m stored parts) words-are mended.1)
+          (ap (λ m. unpadded (woven (223 * m) parts)) (sym words-are)
+            ∙ sym it-is
+            ∙ is-found
+            ∙ is)).1
+
+    pub nothing-fits :
+        ¬ (size / 223 + 1 ≡ n) → (file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored
+    nothing-fits not-right file are fits =
+        let same-file : found ≡ file =
+          some-injective found file (sym is-found ∙ it-is-the-file file are fits) in
+        not-right (omega (is-size, ap length same-file, right-length file stored fits, long))

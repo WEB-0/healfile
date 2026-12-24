@@ -47,6 +47,28 @@ grown f list a is next =
     ∙ sym (table-snoc (length list) f)
     ∙ ap (λ n. table n f) long
 
+pub nothing-yet : {A : Type 0} (f : ℕ → A) (list : List A) (n : ℕ)
+    → list ≡ []
+    → (length list ≤ n) × (list ≡ table (length list) f)
+nothing-yet f [] n is = (omega, refl)
+nothing-yet f (a ∷ list) n is = absurd cc
+
+pub one-more : {A : Type 0} (f : ℕ → A) (list after : List A) (a : A) (n : ℕ)
+    → after ≡ list ++ [ a ]
+    → a ≡ f (length list)
+    → length list < n
+    → list ≡ table (length list) f
+    → (length after ≤ n) × (after ≡ table (length after) f)
+one-more f list after a n is next low so-far =
+    subst (λ it. (length it ≤ n) × (it ≡ table (length it) f)) (sym is)
+      (omega (length-append list [ a ]), grown f list a so-far next)
+
+pub less-to-do : {A : Type 0} (list after : List A) (a : A) (n : ℕ)
+    → after ≡ list ++ [ a ]
+    → length list < n
+    → n - length after < n - length list
+less-to-do list after a n is low = omega (ap length is, length-append list [ a ])
+
 pub grown-all : {A : Type 0} (f : ℕ → A) (list : List A) (n : ℕ)
     → list ≡ table (length list) f
     → length list ≤ n
@@ -65,19 +87,30 @@ some-words len at [] are low = absurd (nothing (are 0 omega))
     nothing small = omega small
 some-words len at (part ∷ parts) are low = omega
 
-pub next-byte : (len : ℕ) (parts : List (List ℕ)) (so-far part : List ℕ) (at byte : ℕ)
-    → at ≡ length so-far
-    → get_elem? parts (at % length parts) ≡ some part
-    → get_elem? part (at / length parts) ≡ some byte
-    → byte ≡ get_or
-        (get_or parts (length so-far % length parts) [])
-        (length so-far / length parts)
-        0
-next-byte len parts so-far part at byte is found-part found =
-    sym (get-of-found part (at / length parts) 0 byte found)
-    ∙ ap (λ it. get_or it (at / length parts) 0)
-        (sym (get-of-found parts (at % length parts) [] part found-part))
-    ∙ ap (λ n. get_or (get_or parts (n % length parts) []) (n / length parts) 0) is
+-- The code counts the words twice, as `n` and `m`, and sees `part` through a borrow, as `shown`.
+mod _ (parts : List (List ℕ)) (part shown : List ℕ) (at n m : ℕ) (count-n : n ≡ length parts)
+    (count-m : m ≡ length parts) (found : get_elem? parts (at % n) ≡ some part)
+    (same : shown ≡ part) where
+  the-part : get_or parts (at % length parts) [] ≡ shown
+  the-part =
+      ap (λ k. get_or parts (at % k) []) (sym count-n)
+      ∙ get-of-found parts (at % n) [] part found
+      ∙ sym same
+
+  pub in-reach : (len : ℕ) → AreLong len parts → at < len → at / m < length shown
+  in-reach len are low =
+      subst (λ k. at / k < length shown) (sym count-m)
+        (subst (λ it. at / length parts < length it) the-part (are at low))
+
+  pub next-byte : (so-far byte : ℕ)
+      → at ≡ so-far
+      → get_elem? shown (at / m) ≡ some byte
+      → byte ≡ get_or (get_or parts (so-far % length parts) []) (so-far / length parts) 0
+  next-byte so-far byte is it =
+      sym (get-of-found shown (at / m) 0 byte it)
+      ∙ ap (λ k. get_or shown (at / k) 0) count-m
+      ∙ ap (λ from-part. get_or from-part (at / length parts) 0) (sym the-part)
+      ∙ ap (λ k. get_or (get_or parts (k % length parts) []) (k / length parts) 0) is
 
 -- The place of the next byte that `column` takes, and why there is one.
 pub next-place : (height n which count long at : ℕ)
@@ -241,10 +274,3 @@ mod _ (before after : List ℕ) (last : ℕ) (it : Option ℕ) (whole : Option (
       ap if_ended (sym (seen-other after last not-zero not-one))
       ∙ ap unpadded (sym (parted is))
       ∙ so-far
-
-pub drop-nothing : (before : List ℕ) (whole : Option (List ℕ))
-    → length before ≡ 0
-    → unpadded before ≡ whole
-    → none ≡ whole
-drop-nothing [] whole empty so-far = so-far
-drop-nothing (byte ∷ rest) whole empty so-far = absurd omega

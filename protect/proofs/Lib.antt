@@ -1,12 +1,61 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Prim.Native.Nat use ℕ
+from Rattle.cli.specs use Moved
+from Rattle.cli.specs.Filter use Exits, NoneFailed, ReadAll
+from Rattle.healfile.specs.Format use protect
 use Rattle.protect.crate.needs {𝓁} as needs
 from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Io use Exchange, bytes_in
+from std.List use List, []
+from std.Option use Option, none, some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- What `read_input` promises, if it gave a file.
+moved : (calls : List Exchange) (result : Option (List ℕ)) (file : List ℕ)
+    → result ≡ some file
+    → elim result [ some input ↦ Moved calls input [] × ReadAll calls | none ↦ ¬ NoneFailed calls ]
+    → Moved calls file [] × ReadAll calls
+moved calls result file is =
+    subst
+      (λ it. elim it [
+        | some input ↦ Moved calls input [] × ReadAll calls
+        | none ↦ ¬ NoneFailed calls
+      ])
+      is
+
+-- Calls that end well with one meaning of "right" do so with another that follows from it.
+exits : (IsRight Follows : (input output : List ℕ) → Type 0) (calls : List Exchange) (status : ℕ)
+    → ((input output : List ℕ) → IsRight input output → Follows input output)
+    → Exits IsRight calls status
+    → Exits Follows calls status
+exits IsRight Follows calls status follows it =
+    (λ well. ((it.0 well).0, follows _ _ (it.0 well).1), it.1)
 
 pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
 main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
 
 pub main-returns : needs.main-returns-goal
 main-returns known _ ends =
-    record { plain = tt; io = rw (only_own ends) {! known.write_output.ensures.io !} }
+    let before = known.read_input-file.io in
+    let status = known.write_output.result in
+    let read =
+      moved before known.read_input-file.result known.in-Some.field-0 known.in-Some.is
+        known.read_input-file.ensures.io in
+    record {
+      plain = tt;
+      io = rw (only_own ends) (
+          exits
+            (λ input output.
+              (status ≡ 0) × (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
+            (λ input output. (status ≡ 0) × (output ≡ protect 223 32 input)) known.write_output.io
+            status
+            (λ input output it. (it.0,
+              it.2
+                ∙ known.deref-2.ensures.value
+                ∙ known.protect.ensures.value
+                ∙ ap (protect 223 32) (known.deref.ensures.value ∙ sym read.0.read ∙ sym it.1)))
+            known.write_output.ensures.io);
+    }
