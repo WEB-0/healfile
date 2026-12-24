@@ -138,6 +138,18 @@ def main():
         refused += result[0] == 2
     print(f"100 files of zeros with the end lost: {refused} refused, and none came back wrong")
 
+    # Up to 3 edits anywhere, often beyond the limit. The format says what comes out then too.
+    healed = 0
+    for _ in range(300):
+        file = rng.randbytes(rng.randrange(700))
+        damaged = heal.protect(file)
+        for _ in range(rng.randrange(1, 4)):
+            damaged = splice(rng, damaged, rng.randrange(50), rng.randrange(50))
+        expected = heal.restore(damaged)
+        assert run(restore, damaged) == ((2, b"") if expected is None else (0, expected)), "up to 3 edits"
+        healed += expected == file
+    print(f"300 small files with up to 3 edits: {healed} came back, and all as the format says")
+
     # A folder can't be read, and /dev/full can't be written. Then the status has to be 1.
     for program, data in ((protect, b"hello"), (restore, heal.protect(b"hello"))):
         with open("/dev/full", "wb") as full:

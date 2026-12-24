@@ -54,6 +54,9 @@ mended = record {
   words-measure = λ now. now.n - length now.words;
 }
 
+abbrev pub is_lost : given.is_lost-given
+is_lost = record { looks = λ _. Unit {0}; looks-measure = λ now. now.n - now.which }
+
 abbrev pub moved : given.moved-given
 moved = record {
   tries = λ now. IsFound (length now.stored.now / 263 * 18) now.next now.stored.now now.found;

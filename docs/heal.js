@@ -156,6 +156,16 @@ function mayEnd (stored, n, at) {
   return n < SIZE
 }
 
+// Whether 64 words, spread over all of them, have a valid one nearby. In a file of little but ones, a try can find many valid
+// words before the first other one. This ends it soon.
+function mayFit (stored, n, at) {
+  for (let w = 0, step = Math.floor(n / 64) + 1; w < n; w += step) {
+    const word = realigned(stored, HEIGHT * n, at, w, n)
+    if (divide(word, 1, 0) && !mend(word, 1, 0)) return false
+  }
+  return true
+}
+
 // The one file that fits after bytes were lost or added in one run, up to 8 of each word. For each number of words that
 // there may have been, one of 18 places is near enough. Null also if two files fit, since nobody can tell which it was.
 function moved (stored) {
@@ -163,7 +173,7 @@ function moved (stored) {
   for (let n = Math.max(1, Math.floor(stored.length / 263)); n <= stored.length / 247; n++) {
     if (n * HEIGHT === stored.length) continue
     for (let at = 0; at <= HEIGHT * n; at += 15 * n) {
-      const file = mayEnd(stored, n, at) && unmoved(realigned(stored, HEIGHT * n, at))
+      const file = mayEnd(stored, n, at) && mayFit(stored, n, at) && unmoved(realigned(stored, HEIGHT * n, at))
       if (!file) continue
       if (found && (found.length !== file.length || found.some((byte, p) => byte !== file[p]))) return null
       found = file

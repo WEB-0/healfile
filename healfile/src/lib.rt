@@ -29,6 +29,9 @@ const MOST: usize = 263;
 const PLACES: usize = 18;
 const STEP: usize = 15;
 
+/// How many words, spread over all of them, are looked at before the rest.
+const LOOKS: usize = 64;
+
 /// The file, and after it its checksum and the bytes that repair it.
 pub fn protect(file: &[u8]) -> Vec<u8>
     ensures { result ≡ format.protect 223 32 file.now }
@@ -244,6 +247,9 @@ fn mended(stored: &[u8], n: usize, front: usize) -> Option<Vec<Vec<u8>>>
     }
     ensures lost { result ≡ None → steps.IsLost n (format.realigned (255 * n) front stored.now) }
 {
+    if is_lost(stored, n, front) {
+        return None;
+    }
     let mut words = Vec::with_capacity(n);
     'words: while words.len() < n {
         let torn = torn_word(stored, n, front, words.len());
@@ -253,6 +259,24 @@ fn mended(stored: &[u8], n: usize, front: usize) -> Option<Vec<Vec<u8>>>
         words.push(word);
     }
     Some(words)
+}
+
+/// If this says yes, some word has no valid one nearby. It only looks at a few that are spread over all of them.
+///
+/// In a file of little but ones, a try can find many valid words before the first other one. This ends it soon.
+fn is_lost(stored: &[u8], n: usize, front: usize) -> bool
+    requires { 247 * n ≤ length stored.now }
+    ensures { result ≡ true → steps.IsLost n (format.realigned (255 * n) front stored.now) }
+{
+    let step = n / LOOKS + 1;
+    let mut which = 0;
+    'looks: while which < n {
+        let Some(_) = nearest(torn_word(stored, n, front, which)) else {
+            return true
+        };
+        which += step;
+    }
+    false
 }
 
 /// The valid word that differs from this one in at most 16 places. Mending takes long, and most words are valid already or

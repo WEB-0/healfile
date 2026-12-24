@@ -145,7 +145,10 @@ def moved(stored):
             # The padded file has to end with a 1 and at most 222 zeros. Most tries fail at the last word already.
             if last == 0: last = next((it for it in lasts(words(n, at, min(n, SIZE))) if it != 0), int(n < SIZE))
             if last != 1: continue
-            file = unmoved(realigned(stored, 255 * n, at, 0, 255 * n), SIZE, CHECKS)
+            whole = realigned(stored, 255 * n, at, 0, 255 * n)
+            # In a file of little but ones, many words are valid. So 64 of them, from everywhere, are looked at first.
+            if None in lasts([whole[r * n:(r + 1) * n:n // 64 + 1] for r in range(255)]): continue
+            file = unmoved(whole, SIZE, CHECKS)
             if file is None: continue
             if found not in (None, file): return None
             found = file
