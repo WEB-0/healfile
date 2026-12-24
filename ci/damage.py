@@ -58,6 +58,11 @@ def main():
     protect, restore = map(shlex.split, sys.argv[1:3])
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 
+    def expect(file, damaged, what):
+        """The program has to give this file, or refuse if it is None. So does heal.py."""
+        assert heal.restore(damaged) == file, f"heal.py: {what}"
+        assert run(restore, damaged) == ((2, b"") if file is None else (0, file)), what
+
     for file, value in VALUES.items():
         status, stored = run(protect, file)
         assert (status, hashlib.sha256(stored).hexdigest()) == (0, value), "a test value of FORMAT.md"
@@ -105,40 +110,49 @@ def main():
         wrong = int.from_bytes(sealed[5:], "little") ^ 1 << bit
         contents.append((b"hello" + wrong.to_bytes(4, "little") + b"\1", 1))
     for content, n in contents:
-        stored = heal.with_repair(content + bytes(223 * n - len(content)), n)
-        assert run(restore, stored) == (2, b"") and heal.restore(stored) is None, "no protected file"
-    assert run(restore, b"") == (2, b""), "nothing at all"
+        expect(None, heal.with_repair(content + bytes(223 * n - len(content)), n), "no protected file")
+    expect(None, b"", "nothing at all")
 
     # A word that isn't valid, but is 0 at 31 of the 32 roots.
-    stored = heal.with_repair(sealed + b"\1" + bytes(213) + b"\5", 1, 31)
-    assert run(restore, stored) == (2, b"") and heal.restore(stored) is None, "not quite a valid word"
+    expect(None, heal.with_repair(sealed + b"\1" + bytes(213) + b"\5", 1, 31), "not quite a valid word")
 
     # `hello` and `jello` differ in 37 places once they are protected. With only 16 of these left, the bytes are the
     # other file with little damage.
     hello, jello = heal.protect(b"hello"), heal.protect(b"jello")
     places = [place for place in range(255) if hello[place] != jello[place]]
-    for changed, expected in ((16, (0, b"hello")), (17, (2, b"")), (20, (2, b"")), (21, (0, b"jello"))):
+    for changed, file in ((16, b"hello"), (17, None), (20, None), (21, b"jello")):
         damaged = bytearray(hello)
         for place in places[:changed]:
             damaged[place] = jello[place]
-        assert run(restore, bytes(damaged)) == expected, "hello or jello"
+        expect(file, bytes(damaged), "hello or jello")
 
     # The front of `hello` and the end of `jello`, with a few bytes too many. From 5 on, both files fit once the length is
     # set right, and nobody can tell which it was.
     for more in range(9):
-        expected = (0, b"hello") if more < 5 else (2, b"")
-        assert run(restore, hello[:239] + jello[239 - more :]) == expected, "hello and jello"
+        expect(b"hello" if more < 5 else None, hello[:239] + jello[239 - more :], "hello and jello")
 
     # A protected file that is protected once more. If a byte is lost, the file inside must not come out, or count as a
     # second one.
     stored = heal.protect(hello)
     for place in range(0, len(stored), 17):
-        assert run(restore, stored[:place] + stored[place + 1 :]) == (0, hello), "protected twice"
+        expect(hello, stored[:place] + stored[place + 1 :], "protected twice")
 
     # With 222 zeros behind the file, its end is as far from the end of the last word as it can be.
     for n in (222, 223, 224):
         file = rng.randbytes(223 * (n - 1) - 4)
-        assert run(restore, splice(rng, heal.protect(file), 1, 0)) == (0, file), "many zeros at the end"
+        expect(file, splice(rng, heal.protect(file), 1, 0), "many zeros at the end")
+
+    # Zeros stand for lost bytes. If zeros were lost, nothing is wrong there, and 16 other bytes of each word may be. The same
+    # goes for bytes that were only added at the end.
+    file = b"\7" * 1500 + bytes(80) + b"\7" * 645
+    stored = heal.protect(file)
+    expect(file, bytes(160) + stored[160:1500] + stored[1580:], "zeros were lost")
+    expect(file, bytes(160) + stored[160:] + b"\7" * 80, "bytes were added at the end")
+
+    # The last word has only the 1 at the end, and 16 of its bytes for repair are 0 now. With the 17 that are left, it isn't
+    # near a word of zeros. The word before it has more, and it ends with a byte of the checksum.
+    file = bytes(58) + b"\7" + bytes(2166)
+    expect(file, heal.protect(file)[1:-160] + bytes(160), "a word with little but zeros")
 
     # What the checksum is for. If a file has little but zeros, and more zeros than the limit are written over its end,
     # then its words are often near to others. Without the checksum, about half of these files come back wrong.

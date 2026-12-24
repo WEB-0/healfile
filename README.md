@@ -82,8 +82,8 @@ Of the two executables, for all input:
 
 - **`protect` writes exactly the format,** as [Format.antt](healfile/specs/Format.antt) defines it.
 - **`restore` writes the file that fits.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file. There is never more than one such file.
-- **If none fits, `restore` looks for a place where bytes were lost or added.** There it puts in zeros, or leaves bytes out, so that the length is right again. It writes a file only if that one fits then. By chance there can be two such files. If it finds both, or none, it ends with status 2.
-- **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of a right output.
+- **If none fits, `restore` looks for a place where bytes were lost or added.** There it puts in zeros for what is missing, or takes out what is too much, so that the length is right again. It writes a file only if that one fits then. By chance there can be two such files. If it finds both, or none, it ends with status 2.
+- **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of a correct output.
 - **They read standard input and write standard output.** They open no other file and no connection.
 - **They never panic and have no memory errors.** They can still stop early if memory runs out. Only the functions that compute are proved to come to an end, not the loops that read and write.
 
@@ -98,7 +98,7 @@ From this follow [six theorems](healfile/proofs/Promises.antt) about files of ev
 | `original_first` | The original stands unchanged at the front, so you can get it out without this tool. |
 | `unharmed` | Without any damage, a file fits its own protected form. |
 
-Another file only fits as well if its checksum happens to be right too. Then `restore` may refuse. If the other file fits the bytes as they are, you get that one.
+Another file can only fit then if its checksum happens to be right too. If it fits the bytes as they are, you get that file instead of the original. If not, `restore` refuses, or still gives the original.
 
 You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 370 lines in all. The words about system calls are [Rattle's own](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt).
 
@@ -120,9 +120,9 @@ You don't have to read the proofs, since every build checks them. To know what t
 - If bytes were lost or added in several places, it usually can't help.
 - After bytes were lost or added, the code in this repository has to try many places. That takes longer than a usual repair, and someone can make a file with which it takes hours.
 - It does not help when the whole disk is gone. A second copy on another disk does.
-- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, damage to a whole block of 4 KB is not covered.
+- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered, and in one of less than about 114 KB, a block that is missing.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check several such files, up to about 20. So in all you get a wrong file less than once in 100 million times. These numbers are calculated and tested, not proved.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
 - If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.

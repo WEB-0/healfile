@@ -32,11 +32,11 @@ If bytes were lost or added, all the bytes behind them have moved, and the steps
 
 1. Try each `n` from the length divided by 263, rounded up, to the length divided by 247, rounded down. Leave out the `n` with which the length is `255 * n` already.
 2. With each of them, try the 18 places `0`, `15 * n`, `30 * n` and so on up to `255 * n`.
-3. Keep as many bytes from the front as the place says: for `15 * n`, those from 0 to `15 * n - 1`. Right behind them, put in as many zeros as bytes are missing, or leave out as many bytes as there are too many. If there aren't that many bytes, the zeros go to the end. Now there are `255 * n` bytes.
-4. Go on with steps 2 to 5 of reading. If they refuse, only this try has failed.
-5. If only one file has come out in the end, from one try or from several, that is the file. Refuse if there is none, or if there are two different ones.
+3. Keep as many bytes from the front as the place says, or all of them if there are fewer. Right after them, put in a zero for each missing byte, or take out as many bytes as there are too many. Now there are `255 * n` bytes.
+4. Go on with steps 2 to 5 of reading. If they refuse, go on with the next try.
+5. If these tries gave one file, once or several times, that is the file. Refuse if they gave none, or two different ones.
 
-This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place, unless by chance another file comes out too. One of the 18 places is always at most 8 rows of `n` bytes away from the damage. With that one, the wrong bytes are again one run of up to `16 * n`.
+This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place, unless another file with a right checksum comes out by chance. One of the 18 places is always at most 8 rows of `n` bytes away from the damage. With that one, the wrong bytes are again one run of up to `16 * n`.
 
 Most tries fail at the first word. It is quickest to look at the last words first: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them. After that, look at a few words from all over the file.
 
