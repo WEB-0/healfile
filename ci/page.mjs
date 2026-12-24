@@ -132,6 +132,32 @@ const compare = (page, frame) => page.evaluate(async frame => {
 
 const earth = await readFile(new URL('earth.jpg', DOCS))
 const text = Buffer.from('Every line of this file is the same.\n'.repeat(500))
+
+async function dragging () {
+  const page = await open('en-US', 1280), value = slider => page.locator('#' + slider).inputValue().then(Number)
+  await done(page)
+  await page.evaluate(() => {
+    window.changes = []
+    new MutationObserver(() => changes.push(performance.now())).observe(document.querySelector('#damaged'), { childList: true })
+  })
+  for (const [from, to] of [[.5, .8], [.8, .4], [.4, .9], [.9, .5]]) {
+    const width = await drag(page, '#amount', from, to), thumb = 44, stands = await value('amount')
+    assert(Math.abs(stands / 10 - (to * width - thumb / 2) / (width - thumb)) < .02, `the slider stands at ${stands} %`)
+    await check(page, earth)
+  }
+  const share = await value('amount') / 100, stretch = async () => await value('place') / 100 * (1 - share)
+  for (const [from, to] of [[.26, .7], [.7, 0], [0, .4], [.4, 1]]) { // The stretch moves as far as the mouse.
+    const place = Math.min(1 - share, Math.max(0, await stretch() + to - from))
+    await drag(page, '#bar', from, to)
+    assert(Math.abs(await stretch() - place) < .01)
+    await check(page, earth)
+  }
+  // More than three flashes in a second can cause seizures, and one is two changes.
+  const gaps = await page.evaluate(() => changes.slice(1).map((time, i) => time - changes[i]))
+  assert(gaps.length > 5 && Math.min(...gaps) > 200, `the damaged picture changes after ${gaps.map(Math.round)} ms`)
+}
+await dragging() // before the others, because Firefox ends a drag as soon as another window is in use
+
 await Promise.all([
   async function sample () {
     const page = await open('en-US', 1280)
@@ -148,37 +174,25 @@ await Promise.all([
         await check(page, earth)
       }
     }
-    // A finger that scrolls the page may begin on a slider. Then the slider goes back.
-    await page.evaluate(() => dispatchEvent(new PointerEvent('pointerdown')))
-    await move(page, 'amount', 0, 'same')
-    await page.evaluate(() => dispatchEvent(new PointerEvent('pointercancel')))
-    await done(page)
-    assert.equal(await page.locator('#amount').inputValue(), '6.3')
+    // A finger that scrolls the page may begin on a slider. What it does there shows only if it stays, and then goes back.
+    const touch = (type, value) => page.evaluate(([type, value]) => {
+      dispatchEvent(new PointerEvent(type, { isPrimary: true, pointerType: 'touch' }))
+      const slider = document.querySelector('#amount')
+      if (value) {
+        slider.value = value
+        slider.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      return [slider.value, document.querySelector('[data-put=percent]').textContent]
+    }, [type, value])
+    for (const stay of [0, 500]) {
+      assert.deepEqual(await touch('pointerdown', '1'), ['1', '6.3'])
+      await page.waitForTimeout(stay)
+      if (stay) assert.equal(await page.locator('[data-put=percent]').first().textContent(), '1.0')
+      assert.deepEqual(await touch('pointercancel'), ['6.3', '6.3'])
+      await done(page)
+    }
     await move(page, 'amount', 0, 'same')
     await check(page, earth)
-  },
-  async function dragging () {
-    const page = await open('en-US', 1280), value = slider => page.locator('#' + slider).inputValue().then(Number)
-    await done(page)
-    await page.evaluate(() => {
-      window.changes = []
-      new MutationObserver(() => changes.push(performance.now())).observe(document.querySelector('#damaged'), { childList: true })
-    })
-    for (const [from, to] of [[.5, .8], [.8, .4], [.4, .9], [.9, .5]]) {
-      const width = await drag(page, '#amount', from, to), thumb = 44
-      assert(Math.abs(await value('amount') / 10 - (to * width - thumb / 2) / (width - thumb)) < .02)
-      await check(page, earth)
-    }
-    const share = await value('amount') / 100, stretch = async () => await value('place') / 100 * (1 - share)
-    for (const [from, to] of [[.26, .7], [.7, 0], [0, .4], [.4, 1]]) { // The stretch moves as far as the mouse.
-      const place = Math.min(1 - share, Math.max(0, await stretch() + to - from))
-      await drag(page, '#bar', from, to)
-      assert(Math.abs(await stretch() - place) < .01)
-      await check(page, earth)
-    }
-    // More than three flashes in a second can cause seizures, and one is two changes.
-    const gaps = await page.evaluate(() => changes.slice(1).map((time, i) => time - changes[i]))
-    assert(gaps.length > 5 && Math.min(...gaps) > 200, `the damaged picture changes after ${gaps.map(Math.round)} ms`)
   },
   async function ownFiles () {
     const page = await open('en-US', 1280, 'slow/') // The first file comes before the photo, which must not replace it.

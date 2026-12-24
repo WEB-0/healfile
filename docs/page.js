@@ -70,7 +70,9 @@ function introduce () {
 }
 
 // Moves what is drawn below the pictures, at once. The rest of the arithmetic is in style.css.
+let drawn
 function draw () {
+  drawn = [amount.value, place.value].join()
   const share = amount.value / 100, from = place.value / 100 * (1 - share), to = from + share
   const begin = Math.floor(from * 255), last = Math.floor(to * 255)
   const values = { from, to, share, begin, last, first: from * 255 - begin, end: to * 255 - last }
@@ -196,19 +198,34 @@ function drag (event) {
 bar.onpointerdown = bar.onpointermove = bar.onpointerup = drag
 
 function slide () {
+  if (finger) return
+  if (place.value !== place.defaultValue) state.moved = ''
   if (worker) delete state.problem // The file before is still there.
   change()
 }
-amount.oninput = slide
-place.oninput = () => { state.moved = ''; slide() }
+amount.oninput = place.oninput = slide
 
-// A finger that scrolls the page often begins on the bar or on the slider. Then both go back to where they were.
-let before = [amount.value, place.value]
-onpointerdown = () => { before = [amount.value, place.value] }
+// A finger that scrolls the page often begins on the bar or on the slider. So nothing that it does there shows until it has
+// moved sideways, has gone up, or has stayed for a moment. If it scrolls, both go back to where they were.
+let finger = null, before = [amount.value, place.value]
+onpointerdown = event => {
+  if (!event.isPrimary) return
+  before = [amount.value, place.value]
+  if (event.pointerType === 'mouse') return
+  finger = event
+  setTimeout(() => { if (finger === event) release() }, 200)
+}
+onpointermove = ({ clientX, clientY }) => {
+  if (finger && Math.abs(clientX - finger.clientX) > Math.abs(clientY - finger.clientY) + 8) release()
+}
+onpointerup = release
 onpointercancel = () => {
-  if (before.join() === [amount.value, place.value].join()) return
   [amount.value, place.value] = before
-  slide()
+  release()
+}
+function release () {
+  finger = null
+  if (drawn !== [amount.value, place.value].join()) slide()
 }
 
 $('language').onclick = () => speak(root.lang === 'ko' ? 'en' : 'ko')
