@@ -118,4 +118,6 @@ You don't have to read the proofs, since every build checks them. To know what t
 
 The hardest theorem, that a word of 255 bytes with up to 16 wrong ones can be mended, and the code that does it are the work of the [coilmend](https://github.com/iluebbe/coilmend) authors. Their library is in the folder [coilmend](coilmend), as [NOTICE](NOTICE) says.
 
+[OpenAI Codex](https://github.com/codex) tested the [browser demo](https://web-0.github.io/healfile/) and compared its JavaScript implementation with the Rattle programs on 36 files.
+
 [Apache License 2.0](LICENSE)
