@@ -45,3 +45,22 @@ jobs:
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.63.0
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node ci/page.mjs ${{ matrix.browser }}
+
+  # GitHub Pages shows a push after a minute or two. It has to show the files that are tested here, byte for byte.
+  live:
+    if: github.event_name != 'pull_request' && github.repository == 'WEB-0/healfile'
+    concurrency:
+      group: live
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          for file in *; do
+            until curl --silent --show-error --fail "https://web-0.github.io/healfile/$file?$GITHUB_SHA" | cmp - "$file"; do sleep 10; done
+          done
+          curl --silent --head https://web-0.github.io/healfile/{,page.js,icon.svg}
+        working-directory: docs
