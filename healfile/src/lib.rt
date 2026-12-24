@@ -21,7 +21,7 @@ const SIZE: usize = 223;
 const CHECKS: u8 = 32;
 const WORD: usize = 255;
 
-/// With n words, a file has from 247 n to 263 n bytes after a loss or an addition that can be found.
+/// With n words, there are from 247 n to 263 n bytes after up to 8 n were lost or added.
 const LEAST: usize = 247;
 const MOST: usize = 263;
 

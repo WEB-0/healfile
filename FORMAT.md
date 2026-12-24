@@ -30,7 +30,7 @@ One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is 
 
 Then all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The programs of release 0.1.0 don't do this yet.
 
-1. Try each `n` from the length divided by 263, rounded up, to the length divided by 247, rounded down. Leave out the `n` with which the length is `255 * n` already.
+1. Try each `n` from the length divided by 263 to the length divided by 247, both rounded down, but start at 1 at least. Leave out the `n` with which the length is `255 * n` already.
 2. With each of them, try the 18 places `0`, `15 * n`, `30 * n` and so on up to `255 * n`.
 3. If bytes are missing, put zeros for them behind as many bytes as the place says, or at the end if there aren't that many. If there are too many bytes, leave out those that are too many right behind the place. Now there are `255 * n` bytes.
 4. Go on with steps 2 to 5 above.

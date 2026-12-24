@@ -160,7 +160,7 @@ function mayEnd (stored, n, at) {
 // there may have been, one of 18 places is near enough. Null also if two files fit, since nobody can tell which it was.
 function moved (stored) {
   let found = null
-  for (let n = Math.ceil(stored.length / 263); n <= stored.length / 247; n++) {
+  for (let n = Math.max(1, Math.floor(stored.length / 263)); n <= stored.length / 247; n++) {
     if (n * HEIGHT === stored.length) continue
     for (let at = 0; at <= HEIGHT * n; at += 15 * n) {
       const file = mayEnd(stored, n, at) && unmoved(realigned(stored, HEIGHT * n, at))

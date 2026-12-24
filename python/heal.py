@@ -136,7 +136,7 @@ def moved(stored):
     For each number of words that there may have been, one of 18 places is near enough. It is also None if two files fit,
     since nobody can tell which it was."""
     long, found = len(stored), None
-    tries = [(n, r * n) for n in range(-(-long // 263), long // 247 + 1) if n * 255 != long for r in range(0, 256, 15)]
+    tries = [(n, r * n) for n in range(max(long // 263, 1), long // 247 + 1) if n * 255 != long for r in range(0, 256, 15)]
     words = lambda n, at, count: [realigned(stored, 255 * n, at, r * n - count, r * n) for r in range(1, 256)]
     for i in range(0, len(tries), 1024):
         some = tries[i:i + 1024]
