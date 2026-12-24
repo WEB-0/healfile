@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plants mistakes in the programs, one at a time. Fails unless the proofs refuse every one, at the place given here.
+"""Plants mistakes, one at a time. Fails unless every one is refused, at the place given here.
 
 This shows that a build checks the proofs, and checks them against the code as it is. It can't show that they cover
 everything: for that, read what they promise. They also refuse many harmless changes, since they go through the code
@@ -47,12 +47,31 @@ MISTAKES = [
     ),
     (LIBRARY, "counts the words wrongly at the end", "file.len() / SIZE + 1 != n", "file.len() / SIZE != n", IN_LIBRARY),
     (FIELD, "has one wrong number in a table", "512, 0, 1, 25,", "512, 0, 1, 26,", IN_TABLES),
+    # A build still passes with these two.
+    (
+        "protect/BUILD.bazel",
+        "asks for no proofs",
+        'name = "protect",',
+        'name = "protect", proved = False,',
+        "error: //protect doesn't come from the check of its proofs",
+    ),
+    (
+        "restore/BUILD.bazel",
+        "lets the proofs assume an axiom",
+        'name = "restore",',
+        'name = "restore", axioms = ["Prim.Axiom.lem"],',
+        "error: the proofs of //restore assume axioms",
+    ),
 ]
 
 
-def build(package):
-    """Whether the package and its proofs pass, and what was printed."""
-    command = ["bazel", "build", "--noshow_progress", f"//{package}"]
+def check(name):
+    """Whether the package of this file passes, and what was printed."""
+    package = name.split("/")[0]
+    if name.endswith("BUILD.bazel"):
+        command = ["ci/origin.sh", package]
+    else:
+        command = ["bazel", "build", "--noshow_progress", f"//{package}"]
     run = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return run.returncode == 0, run.stdout
 
@@ -64,13 +83,13 @@ def main():
 
     accepted = 0
     for name, what, right, wrong, place in MISTAKES:
-        path, package = ROOT / name, name.split("/")[0]
+        path = ROOT / name
         source = path.read_text(encoding="utf-8")
         if source.count(right) != 1:
             sys.exit(f"{path} should have this once: {right}")
         try:
             path.write_text(source.replace(right, wrong), encoding="utf-8")
-            passed, output = build(package)
+            passed, output = check(name)
         finally:
             path.write_text(source, encoding="utf-8")
         reasons = [line.strip() for line in output.splitlines() if place in line]
@@ -79,7 +98,7 @@ def main():
         print(f"{'ACCEPTED' if passed else 'refused'}: {name} that {what}", *reasons[:1], sep="\n    ", flush=True)
         accepted += passed
     if accepted:
-        sys.exit(f"the proofs accepted {accepted} of {len(MISTAKES)} mistakes")
+        sys.exit(f"{accepted} of {len(MISTAKES)} mistakes were accepted")
 
 
 if __name__ == "__main__":

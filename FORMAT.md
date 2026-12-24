@@ -24,7 +24,7 @@ The bytes for repair are a Reed-Solomon code over the field with 256 elements:
 
 One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is written over it, reading gives the original.
 
-This doesn't hold for bytes that are lost or added, since all the bytes behind them move. And if a word has more than 16 wrong bytes, reading almost always refuses, but it can also give another file. For a word of random bytes, the chance that some valid word is near enough is about 1 in 38 trillion. The format can't show that this happened. A hash of the original can.
+This doesn't hold for bytes that are lost or added, since all the bytes behind them move. And if a word has more than 16 wrong bytes, reading almost always refuses, but it can also give another file. For a word of random bytes, the chance that some valid word is near enough is about 1 in 38 trillion. It is higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. The format can't show that this happened. A hash of the original can.
 
 ## Test values
 

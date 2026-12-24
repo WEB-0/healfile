@@ -1,12 +1,12 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses, except in [very rare cases](#limits).
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses, except in [rare cases](#limits).
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
 The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). Their promise doesn't rest on tests. It is proved for every file and all damage, down to the bytes of the executables.
 
-> **Early work.** The format can still change, and Rattle itself is a research preview that nobody has audited. Always keep the original somewhere else too.
+> **Early work.** The format can still change, and Rattle itself is a research preview without a security audit. Always keep the original somewhere else too.
 
 ## Try it
 
@@ -42,7 +42,7 @@ Of the two executables, for all input:
 - **`restore` writes the one file that fits, or ends with status 2 because none does.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file.
 - **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of the right output.
 - **They read standard input and write standard output.** They open no other file and no connection.
-- **They never panic and have no memory errors.** They can still stop early if memory runs out. It is proved that the computing comes to an end, but not that each read and write does.
+- **They never panic and have no memory errors.** They can still stop early if memory runs out. Only the functions that compute are proved to come to an end, not the loops that read and write.
 
 From this follow [four theorems](healfile/proofs/Promises.antt) about files of every size and content:
 
@@ -53,10 +53,10 @@ From this follow [four theorems](healfile/proofs/Promises.antt) about files of e
 | `original_first` | The original stands unchanged at the front, so you can get it out without this tool. |
 | `unharmed` | Without any damage, a file fits its own protected form. |
 
-You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 300 lines in all:
+You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 300 lines in all. The words about system calls are [Rattle's own](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt).
 
 - the lines above the code of [protect](protect/src/main.rt) and [restore](restore/src/main.rt), and [what `Exits` and `OnCourse` mean there](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/examples/zlib/cli/specs/Filter.antt)
-- the format in [Format.antt](healfile/specs/Format.antt), with the bytes for repair in [Code.antt](coilmend/specs/Code.antt) and [Field.antt](coilmend/specs/Field.antt), and `differences` in [Mend.antt](coilmend/specs/Mend.antt)
+- the format in [Format.antt](healfile/specs/Format.antt), with the bytes for repair in [Code.antt](coilmend/specs/Code.antt) and [Field.antt](coilmend/specs/Field.antt), `differences` in [Mend.antt](coilmend/specs/Mend.antt) and `AreBytes` in [Bytes.antt](coilmend/specs/Bytes.antt)
 - what the four theorems say in [Promises.antt](healfile/proofs/Promises.antt)
 
 [GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions), and once a week from nothing. It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the four theorems](ci/format.sh) with what they said before.
@@ -73,15 +73,15 @@ You don't have to read the proofs, since every build checks them. To know what t
 - It does not help when the whole disk is gone. A second copy on another disk does.
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can bring the data near to the protected form of another file, and then you get that one. For a word of random bytes the chance is about 1 in 38 trillion. To be sure, keep a hash of the original somewhere else and compare.
+- Damage beyond the limit can bring the data near to the protected form of another file, and then you get that one, with status 0. For a word of random bytes the chance is about 1 in 38 trillion. It is higher if the file is mostly zeros and its end is overwritten with zeros. To be sure, keep a hash of the original somewhere else and compare.
 - The whole file has to fit into memory a few times over.
 
 ## Plan
 
 - [x] The format and its promise, proved
 - [x] `protect` and `restore` for files of every size, proved down to the bytes of the executables
+- [ ] A checksum in the format, so that `restore` notices by itself if it has the wrong file
 - [ ] Downloads, so that nobody has to build them
-- [ ] Speed
 
 ## Credits and license
 

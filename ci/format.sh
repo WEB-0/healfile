@@ -44,7 +44,7 @@ antt-core --kernel proved --allow-native-ext nat --hashes "${theorems[@]}" "$ANT
 tail -n 1 result
 
 # AnTT's own library is left out here, since toolchain.env says which one it is.
-grep '^-- content hash of .*"Rattle\.' result | sort -u > promises.txt
+grep '^-- content hash of .*"Rattle\.' result | LC_ALL=C sort -u > promises.txt
 if [ "${1:-}" = --update ]; then
   cp promises.txt "$repository/ci/promises.txt"
 elif ! diff "$repository/ci/promises.txt" promises.txt; then

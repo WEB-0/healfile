@@ -96,15 +96,15 @@ def main():
         os.close(folder)
         assert (failed.returncode, failed.stdout) == (1, b""), "a failed read"
 
-    file = rng.randbytes(1_000_000)
+    file = rng.randbytes(20_000_000)
     start = time.monotonic()
     status, stored = run(protect, file)
     times = [time.monotonic() - start]
     for damaged in (stored, overwrite(rng, stored, len(stored) // 255 * 16)):
         start = time.monotonic()
-        assert run(restore, damaged) == (0, file), "a megabyte"
+        assert run(restore, damaged) == (0, file), "a larger file"
         times.append(time.monotonic() - start)
-    print("1 MB: protect took {:.2f} s, and restore {:.2f} s, or {:.2f} s with 6 % overwritten".format(*times))
+    print("20 MB: protect took {:.2f} s, and restore {:.2f} s, or {:.2f} s with 6 % overwritten".format(*times))
 
 
 if __name__ == "__main__":

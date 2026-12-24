@@ -15,8 +15,8 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# A push to main keeps what takes long to build and prove, for the next push. Nothing else uses that: a pull request
-# could put something false there, and the weekly run is there to prove everything again.
+# The first push to main with a toolchain keeps what takes long to build and prove, for all later ones. Nothing else
+# uses that: a pull request could put something false there, and the weekly run is there to prove everything again.
 jobs:
   # The promises about the format once more, with a proof checker that is built here from the official source.
   format:

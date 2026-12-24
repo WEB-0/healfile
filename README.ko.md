@@ -1,12 +1,12 @@
 # healfile
 
-**망가져도 되살아나는 파일.** 파일 뒤에 원본의 약 14%만큼 복구용 데이터를 붙여 둡니다. 나중에 한 구간이 6%까지 망가져도 원본을 한 바이트도 빠짐없이 되살립니다. 너무 많이 망가졌으면 [아주 드문 경우](#한계)를 빼고는 거부합니다.
+**망가져도 되살아나는 파일.** 파일 뒤에 원본의 약 14%만큼 복구용 데이터를 붙여 둡니다. 나중에 한 구간이 6%까지 망가져도 원본을 한 바이트도 빠짐없이 되살립니다. 너무 많이 망가졌으면 [드문 경우](#한계)를 빼고는 거부합니다.
 
 [English](README.md) · [파일 형식](FORMAT.md) · [증명된 것](#증명된-것) · [한계](#한계)
 
 `protect`와 `restore`는 [Rattle](https://github.com/anthropics/rattle)로 만든 프로그램입니다. 약속의 근거는 테스트가 아니라 증명입니다. 어떤 파일이 어떻게 망가지든 성립한다는 걸 실행 파일의 바이트까지 증명했습니다.
 
-> **아직 초기 단계입니다.** 파일 형식은 바뀔 수 있고, Rattle 자체도 감사를 받지 않은 연구용 공개판입니다. 원본은 꼭 다른 곳에도 보관하세요.
+> **아직 초기 단계입니다.** 파일 형식은 바뀔 수 있고, Rattle 자체도 보안 감사를 받지 않은 연구용 공개판입니다. 원본은 꼭 다른 곳에도 보관하세요.
 
 ## 바로 써 보기
 
@@ -42,9 +42,9 @@ bazel-bin/restore/restore < 사진.heal > 되살린사진.jpg
 - **`restore`는 들어맞는 단 하나의 파일을 쓰거나, 그런 파일이 없으면 종료 코드 2로 끝납니다.** 어떤 파일의 보호본이 읽은 데이터와 길이가 같고 묶음마다 16바이트 이하로만 다르면 들어맞는다고 합니다. 묶음은 파일 곳곳에 흩어진 255바이트입니다.
 - **종료 코드 1은 읽기나 쓰기가 실패했을 때만 나옵니다.** 그때도 이미 쓴 내용은 올바른 출력의 앞부분입니다.
 - **표준 입력을 읽고 표준 출력에 쓰기만 합니다.** 다른 파일이나 네트워크는 열지 않습니다.
-- **패닉이나 메모리 오류가 없습니다.** 다만 메모리가 모자라면 중간에 멈출 수 있습니다. 계산이 반드시 끝난다는 것도 증명했지만, 읽기와 쓰기 하나하나가 끝난다는 것까지는 아닙니다.
+- **패닉이나 메모리 오류가 없습니다.** 다만 메모리가 모자라면 중간에 멈출 수 있습니다. 반드시 끝난다는 것은 계산하는 함수들만 증명했고, 읽고 쓰는 반복문은 증명하지 않았습니다.
 
-여기서 [네 가지 정리](healfile/proofs/Promises.antt)가 나옵니다. 크기와 내용이 어떤 파일이든 성립합니다.
+여기서 [네 가지 정리](healfile/proofs/Promises.antt)가 나옵니다. 파일의 크기나 내용이 어떻든 성립합니다.
 
 | 정리 | 말로 하면 |
 |---|---|
@@ -53,10 +53,10 @@ bazel-bin/restore/restore < 사진.heal > 되살린사진.jpg
 | `original_first` | 원본은 맨 앞에 그대로 있다. 그래서 이 도구가 없어도 꺼낼 수 있다 |
 | `unharmed` | 망가지지 않았다면 파일은 자기 보호본에 들어맞는다 |
 
-증명은 빌드할 때마다 검사하니 읽지 않아도 됩니다. 무엇을 약속하는지 알려면 아래만 읽으면 됩니다. 모두 300줄쯤입니다.
+증명은 빌드할 때마다 검사하니 읽지 않아도 됩니다. 무엇을 약속하는지 알려면 아래를 읽으면 됩니다. 모두 300줄쯤입니다. 시스템 호출에 관한 용어는 [Rattle이 정의한 것](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt)입니다.
 
 - [protect](protect/src/main.rt)와 [restore](restore/src/main.rt)의 코드 위에 있는 몇 줄, 그리고 거기 나오는 [`Exits`와 `OnCourse`의 뜻](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/examples/zlib/cli/specs/Filter.antt)
-- 파일 형식을 정의한 [Format.antt](healfile/specs/Format.antt), 복구용 바이트를 정의한 [Code.antt](coilmend/specs/Code.antt)와 [Field.antt](coilmend/specs/Field.antt), 그리고 [Mend.antt](coilmend/specs/Mend.antt)의 `differences`
+- 파일 형식을 정의한 [Format.antt](healfile/specs/Format.antt), 복구용 바이트를 정의한 [Code.antt](coilmend/specs/Code.antt)와 [Field.antt](coilmend/specs/Field.antt), 그리고 [Mend.antt](coilmend/specs/Mend.antt)의 `differences`와 [Bytes.antt](coilmend/specs/Bytes.antt)의 `AreBytes`
 - 네 정리의 내용이 적힌 [Promises.antt](healfile/proofs/Promises.antt)
 
 [변경할 때마다 GitHub가 전부 빌드하고](https://github.com/WEB-0/healfile/actions), 일주일에 한 번은 처음부터 다시 합니다. 파일을 망가뜨려 가며 [두 프로그램을 실제로 돌려](ci/damage.py) 보고, 코드에 [일부러 실수를 심어서](ci/mistakes.py) 증명이 거부하는지 확인하고, 네 정리가 [전과 같은 말을 하는지](ci/format.sh)도 비교합니다.
@@ -73,15 +73,15 @@ bazel-bin/restore/restore < 사진.heal > 되살린사진.jpg
 - 디스크가 통째로 고장 나면 소용없습니다. 그럴 땐 다른 디스크의 복사본이 필요합니다.
 - 작은 파일은 14%보다 많이 커져서 최소 255바이트가 됩니다. 약 57KB보다 작으면 4KB 블록 하나가 통째로 망가졌을 때 보장하지 못합니다.
 - 여러 곳이 망가졌을 때의 한도는 전체의 6%가 아니라 묶음마다 16바이트입니다.
-- 한도를 넘게 망가진 데이터가 우연히 다른 파일의 보호본과 비슷해지면 그 파일이 나옵니다. 무작위 바이트로 된 묶음 하나에서 그럴 확률은 약 38조분의 1입니다. 확실히 하려면 원본의 해시를 따로 적어 두고 비교하세요.
+- 한도를 넘게 망가진 데이터가 우연히 다른 파일의 보호본과 비슷해지면 그 파일이 나오고, 종료 코드도 0입니다. 무작위 바이트로 된 묶음 하나에서 그럴 확률은 약 38조분의 1입니다. 대부분이 0인 파일의 끝부분이 0으로 덮이면 확률이 더 높습니다. 확실히 하려면 원본의 해시를 따로 적어 두고 비교하세요.
 - 파일 크기의 몇 배만큼 메모리가 필요합니다.
 
 ## 계획
 
 - [x] 파일 형식과 약속 증명
 - [x] 모든 크기의 파일을 다루는 `protect`와 `restore`를 실행 파일의 바이트까지 증명
+- [ ] 형식에 체크섬을 넣어서, 틀린 파일이 나오면 `restore`가 스스로 알아차리게 하기
 - [ ] 직접 빌드하지 않아도 되게 실행 파일 배포
-- [ ] 속도 개선
 
 ## 출처와 라이선스
 
