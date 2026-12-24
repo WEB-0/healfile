@@ -8,4 +8,5 @@ pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
 main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
 
 pub main-returns : needs.main-returns-goal
-main-returns known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+main-returns known _ ends =
+    record { plain = tt; io = rw (only_own ends) {! known.write_output.ensures.io !} }

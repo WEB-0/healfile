@@ -2,7 +2,6 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 mod Distance
 mod FormatLaws
-pub mod Goals
 mod LoopLaws
 mod Promises
 mod ProtectLaws
