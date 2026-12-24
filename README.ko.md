@@ -4,6 +4,10 @@
 
 [English](README.md) · [파일 형식](FORMAT.md) · [증명된 것](#증명된-것) · [한계](#한계)
 
+[![지구 사진 두 장. 왼쪽은 거의 분홍색이 된 망가진 파일, 오른쪽은 온전하게 되살린 파일.](https://web-0.github.io/healfile/preview.jpg)](https://web-0.github.io/healfile/?lang=ko)
+
+**[브라우저에서 파일을 직접 망가뜨려 보세요.](https://web-0.github.io/healfile/?lang=ko)** 되살아나는 것을 바로 볼 수 있습니다. 이 페이지에서는 증명되지 않은 자바스크립트 버전이 돌아갑니다.
+
 `protect`와 `restore`는 [Rattle](https://github.com/anthropics/rattle)로 만든 프로그램입니다. 이 한도 안에서는 반드시 원본이 돌아온다는 것을 테스트가 아니라 증명으로 확인했습니다. 어떤 파일이든 성립하고, 소스 코드뿐 아니라 실행 파일의 바이트까지 증명했습니다.
 
 > **아직 초기 단계입니다.** 이후 릴리스에서 파일 형식이 바뀔 수 있고, Rattle 자체도 보안 감사를 받지 않은 연구용 공개판입니다. 원본은 꼭 다른 곳에도 보관하세요.

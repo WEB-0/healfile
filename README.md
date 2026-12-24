@@ -4,6 +4,10 @@
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
+[![Two photos of the Earth. On the left the damaged copy, mostly pink. On the right the file after restore, whole again.](https://web-0.github.io/healfile/preview.jpg)](https://web-0.github.io/healfile/)
+
+**[Damage a file in your browser](https://web-0.github.io/healfile/)** and watch it come back. The page runs a JavaScript version that isn't proved.
+
 The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). That you get every byte back within this limit doesn't rest on tests. It is proved for every file, down to the bytes of the executables.
 
 > **Early work.** A later release can have another format, and Rattle itself is a research preview without a security audit. Always keep the original somewhere else too.
