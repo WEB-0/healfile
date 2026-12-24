@@ -39,6 +39,12 @@ def overwrite(rng, stored, length):
     return stored[:at] + rng.randbytes(length) + stored[at + length :]
 
 
+def splice(rng, stored, lost, added):
+    """One run of `lost` bytes is gone, and `added` random ones stand in its place."""
+    at = rng.randrange(len(stored) - lost + 1)
+    return stored[:at] + rng.randbytes(added) + stored[at + lost :]
+
+
 def flip(rng, stored, each):
     """Changes `each` bytes of every word."""
     n, damaged = len(stored) // 255, bytearray(stored)
@@ -68,8 +74,17 @@ def main():
         for damaged in (stored, overwrite(rng, stored, 16 * n), overwrite(rng, stored, 16 * n), flip(rng, stored, 16)):
             assert run(restore, damaged) == (0, file), "restore"
             healed += 1
+        # Bytes that were lost or added in one run, up to 8 for each word.
+        most = 8 * n
+        for lost, added in ((1, 0), (0, 1), (most, 0), (0, most), (most, most), (rng.randrange(most), rng.randrange(most))):
+            assert run(restore, splice(rng, stored, lost, added)) == (0, file), "lost or added"
+            healed += 1
+        for damaged in (stored[1:], stored[:-1], stored[most:], stored[:-most], bytes(most) + stored, stored + bytes(most)):
+            assert run(restore, damaged) == (0, file), "lost or added at an end"
+            healed += 1
         # Beyond the limit, and what is no protected file at all.
-        for damaged in (flip(rng, stored, 17), flip(rng, stored, 200), stored[:-1], stored + b"\0", stored + bytes(255), file):
+        beyond = [flip(rng, stored, 17), flip(rng, stored, 200), stored + bytes(255), stored[: 9 * len(stored) // 10], file]
+        for damaged in (*beyond, splice(rng, stored, 9 * n, 0), splice(rng, stored, 0, 12 * n), splice(rng, stored, 1, 17 * n)):
             expected = heal.restore(damaged)
             assert run(restore, damaged) == ((2, b"") if expected is None else (0, expected)), "too much damage"
             refused += expected is None
@@ -137,11 +152,12 @@ def main():
     status, stored = run(protect, file)
     times = [time.monotonic() - start]
     assert (status, stored) == (0, heal.protect(file)), "a larger file"
-    for damaged in (stored, overwrite(rng, stored, len(stored) // 255 * 16)):
+    for damaged in (stored, overwrite(rng, stored, len(stored) // 255 * 16), splice(rng, stored, 1, 0)):
         start = time.monotonic()
         assert run(restore, damaged) == (0, file), "a larger file"
         times.append(time.monotonic() - start)
-    print("20 MB: protect took {:.2f} s, and restore {:.2f} s, or {:.2f} s with 6 % overwritten".format(*times))
+    print("20 MB: protect took {:.2f} s, and restore {:.2f} s".format(*times))
+    print("20 MB: with 6 % overwritten restore took {:.2f} s, and with one byte lost {:.2f} s".format(*times[2:]))
 
 
 if __name__ == "__main__":

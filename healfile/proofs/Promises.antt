@@ -1,14 +1,16 @@
 -- What the contracts give their users. Nothing in the code rests on this.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.healfile.crate.proofs.FormatLaws use
-    above, below, either, few-differences, no-differences, original-first, protect-bytes
-from Rattle.healfile.specs.Format use IsOneRun, IsRepairable, Restores, column, protect, words
-from native.List use get_or, length, take
-from std.List use List
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+    no-differences, one-run, original-first, protect-bytes
+from Rattle.healfile.specs.Format use
+    Fits, IsOneRun, IsOneSplice, IsRepairable, Restores, column, protect, words
+from native.Decide use ℕ_discrete
+from native.List use drop, length, take
+from std.List use List, List-discrete, [], append-nil, ◌++◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, sym, ◌≡◌
 
 -- The file comes first and unchanged in what `protect` writes, so it can be read without `restore`.
 pub original_first : (file : List ℕ) → take (length file) (protect 223 32 file) ≡ file
@@ -20,25 +22,8 @@ pub comes_back : (file stored output : List ℕ) (status : ℕ)
     → IsRepairable 223 32 file stored
     → Restores status stored output
     → (status ≡ 0) × (output ≡ file)
-comes_back file stored output status are fits (inl it) = (it.0, it.2 file are fits)
-comes_back file stored output status are fits (inr it) = absurd (it.2 file are fits)
-
--- One run of overwritten bytes hits each word at most 16 times, if it has at most 16 bytes for each word.
-one_run : (file stored : List ℕ) (from_place : ℕ)
-    → IsOneRun 223 32 file stored from_place
-    → IsRepairable 223 32 file stored
-one_run file stored from_place run = (run.0, run.1,
-    λ which small.
-      let n = words 223 file in
-      omega (
-        few-differences 255 ((from_place + (n - 1 - which)) / n) 16
-          (λ place. get_or stored (place * n + which) 0)
-          (λ place. get_or (protect 223 32 file) (place * n + which) 0)
-          λ place.
-            either
-              (λ low. run.2 (place * n + which) (inl (below n which from_place place small low)))
-              λ high.
-                run.2 (place * n + which) (inr (above n which from_place 16 place small high))))
+comes_back file stored output status are fits (inl it) = (it.0, it.1.2 file are fits)
+comes_back file stored output status are fits (inr it) = absurd (it.2.0 file are fits)
 
 -- So `restore` also gives the file back if one run was overwritten by anything. The run may be over 6 % of all.
 pub any_one_run : (file stored output : List ℕ) (status from_place : ℕ)
@@ -47,7 +32,47 @@ pub any_one_run : (file stored output : List ℕ) (status from_place : ℕ)
     → Restores status stored output
     → (status ≡ 0) × (output ≡ file)
 any_one_run file stored output status from_place are run =
-    comes_back file stored output status are (one_run file stored from_place run)
+    comes_back file stored output status are (one-run file stored from_place run)
+
+-- It gives the file back too if bytes were lost or added in one run, up to 8 for each word: over 3 % of all.
+-- Or there is another file that fits as well, and has the right checksum by accident. Then nobody can tell which it was.
+pub any_one_splice : (file stored output others : List ℕ) (status from_place lost : ℕ)
+    → AreBytes file
+    → IsOneSplice 223 32 file stored from_place lost others
+    → Restores status stored output
+    → ((status ≡ 0) × (output ≡ file))
+      ⊎ ((other : List ℕ) × AreBytes other × (other ≢ file) × Fits 223 32 other stored)
+any_one_splice file stored output others status from_place lost are splice (inr it) =
+    inr (it.2.1 file others from_place lost are splice)
+any_one_splice file stored output others status from_place lost are splice (inl it) =
+    go (it.1.3 file others from_place lost are splice) (List-discrete ℕ_discrete output file)
+  where
+    go :
+        (output ≡ file) ⊎ IsRepairable 223 32 output stored
+        → Dec (output ≡ file)
+        → ((status ≡ 0) × (output ≡ file))
+          ⊎ ((other : List ℕ) × AreBytes other × (other ≢ file) × Fits 223 32 other stored)
+    go (inl same) _ = inl (it.0, same)
+    go (inr fits) (yes same) = inl (it.0, same)
+    go (inr fits) (no not-same) = inr (output, it.1.0, not-same, it.1.1)
+
+-- One byte that is lost is such a run, wherever it was.
+pub one_lost_byte : (file output : List ℕ) (status place : ℕ)
+    → AreBytes file
+    → place < length (protect 223 32 file)
+    → Restores status
+        (take place (protect 223 32 file) ++ drop (place + 1) (protect 223 32 file))
+        output
+    → ((status ≡ 0) × (output ≡ file))
+      ⊎ ((other : List ℕ) × AreBytes other
+          × (other ≢ file)
+          × Fits 223 32 other
+              (take place (protect 223 32 file) ++ drop (place + 1) (protect 223 32 file)))
+one_lost_byte file output status place are inside =
+    let front = take place (protect 223 32 file) in
+    let back = drop (place + 1) (protect 223 32 file) in
+    any_one_splice file (front ++ back) output [] status place 1 are
+      (record {}, omega inside, omega, omega, ap (λ l. l ++ back) (sym (append-nil front)))
 
 -- Without any damage it does too.
 pub unharmed : (file : List ℕ) → AreBytes file → IsRepairable 223 32 file (protect 223 32 file)

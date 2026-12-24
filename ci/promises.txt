@@ -14,9 +14,12 @@
 -- content hash of "Rattle.coilmend.specs.Mend.differences": e5e40c2597ac52128b8564a4fb494e673a4786b6c9c8559f7f6ca730a50af56d 098ce73e38536a058a912a194de62b0ac9416f2788346123f9364d256a7b3e58
 -- content hash of "Rattle.healfile.specs.Format.@{crc32}": d3e78e1108bd4ffd5966c1559314857434a41aab001d52f0c38ddc935136594b 2186497a570347aec47b00165cfc89e4a0c1524eba33de61d4a75c93bf51b911
 -- content hash of "Rattle.healfile.specs.Format.@{crc_byte}": d3e78e1108bd4ffd5966c1559314857434a41aab001d52f0c38ddc935136594b 2186497a570347aec47b00165cfc89e4a0c1524eba33de61d4a75c93bf51b911
+-- content hash of "Rattle.healfile.specs.Format.Fits": 6de156ac3751de33ce766c68f8c57b9b514940a6b17216eea410d129ab1b89b0 3a68177ef06eeca9eeea76aefc4fddcb28211c45a6e87004918ac3ab14ebb3b1
 -- content hash of "Rattle.healfile.specs.Format.IsOneRun": 06d2059042b86065572a96e05b0cce07b8b1ee0103d8651c09c0b554c2a97c45 109614d09638bec9c29d61fae0e35cc4895f9bf4cc5e631262af6f783f8e2603
+-- content hash of "Rattle.healfile.specs.Format.IsOneSplice": 02d24ccca2b398243965c14b39a4a45ed5accdd196af757156c120c69e45a8bf c77d1d8e2c82ef1daf852ca400b569c809155f7cb6b78a92b14c2fc3cada43fb
 -- content hash of "Rattle.healfile.specs.Format.IsRepairable": 6de156ac3751de33ce766c68f8c57b9b514940a6b17216eea410d129ab1b89b0 e3cdb1651dec4e31447aa3786d1270d4c70f5f2ad6ce19c6f469c81e223baaa6
--- content hash of "Rattle.healfile.specs.Format.Restores": c691c304049c59018c0c2bf5aec4e3c9e1c05b060a4e6a242c94db466bd177b1 8ae6cd60d940d9a492c672c96fccc327ba5bfd2211f35546959be9aa7dffd6cb
+-- content hash of "Rattle.healfile.specs.Format.IsRestored": 291f85c1fa8481f5a8671eeb4bdc0b14de94441f5a1ca025587726044e432ffb baa50ec7a8cc5d0b80099193e79913ee08f7a8ad3f5a64bce83aff06b16b6005
+-- content hash of "Rattle.healfile.specs.Format.Restores": c691c304049c59018c0c2bf5aec4e3c9e1c05b060a4e6a242c94db466bd177b1 9ca7d681840e64279d3003db4efdaa67b13bfe91364a868f7627542816b8fa77
 -- content hash of "Rattle.healfile.specs.Format.column": 0304baab4064eb4dcdd1ec29452fdf3641da4c32d48bf5a62988960780e2b99b df4c8afac3129ea629af6140eabbe1403a1c9207b5829c5a19ce7831792b6676
 -- content hash of "Rattle.healfile.specs.Format.crc32": 833ee65f4c36f7245d12d30482aa7980730cfab8c7f2be0ba4da1cf0a0342353 f6c75d6300128fad198df4178fe986f870be29e9b654d7513a72cfde1ed8b8eb
 -- content hash of "Rattle.healfile.specs.Format.crc32.@unfolding": d8701c8bed00efc482e3dcb217064ed937c7cd323df0042e01c3bbee9253da0b e1dbd9cfc197e4de6d779c38b282488f4377d6d1192c5a1a3dea71e42a8e4b51
@@ -27,11 +30,14 @@
 -- content hash of "Rattle.healfile.specs.Format.low_bytes": ab2c1c14b6c35a02c0ddcd0b2f11f94163a8b7ea4ef7418ceddb872e89f8abba c91471181c43ade539949166655c93fb3694ff368531168fbc7a72b17ffc4b12
 -- content hash of "Rattle.healfile.specs.Format.padded": 23145131c08fa37f684a99bdd7b26e2aaa55c7b288e621036976e3e58f487041 931842b27c49a138020e023bd68c10d1197621bbe3197dfdd854309f2fdd7d9f
 -- content hash of "Rattle.healfile.specs.Format.protect": d9d0746e2f86194c972dada953ec3f28c0aa1b45a06c2dc5b63bf408d59989e3 649579439be44f847a0459a98b5d4b855a767c5e556f000b1fb0b03185a317e2
+-- content hash of "Rattle.healfile.specs.Format.realigned": d9d0746e2f86194c972dada953ec3f28c0aa1b45a06c2dc5b63bf408d59989e3 0d114e6f0150d85409090ff3642f4e0c38a6be6c480857e9bae3d9cbb7a19905
 -- content hash of "Rattle.healfile.specs.Format.sealed": c9aea9d47e28dcca2fa5cf96fa5d3781d88dd56dbe70e5388d5df9decfc9681e 26652a5bec461299aa86cad71ce2e1dfb5dec1ca8c0fd16268fd67c8e5a89dd3
 -- content hash of "Rattle.healfile.specs.Format.table": 456cf50133cf8560878791c8c1c4fe711143ba509d510858ad74bf53fcf33b54 efc2e068c8b75f8936ccfd7fe967f658e97f296a002d6d12485e847d5a284ac7
 -- content hash of "Rattle.healfile.specs.Format.word": 59817e3a7081012591cf69d5fe0c12c0ce905a903d3323d440d106ad179b3a67 628b82e236063d45c7a87c37f43539a2c3ce69c14b961c5981bd9f83c8703dcd
 -- content hash of "Rattle.healfile.specs.Format.words": 0293e1a63791b10ed303aee1109dd09e55e0f2a8b8896e638c6c93c5c935a8d2 0bac666d4dc6310f7db17016b7a9d8f411d6ed964bf685041758cac6f2584335
 -- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.any_one_run": 84223d038856c5d3f206bdfb6c04a9e989cadeb82b4df698b7e4245fb58b2935; 0 level parameters
+-- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.any_one_splice": f63bde21e1f2f6f59ff7e26ca05194334b6cce0ff18d0c4c680b8205ac8a2438; 0 level parameters
 -- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.comes_back": 0f6283a1d50af7d6ebc2b734dc0737d7bce093472a1809a8d8b8357619ae6a72; 0 level parameters
+-- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.one_lost_byte": 49c47b044a1ad3575741e5d04b6aed89e68aaec4e866a6954e944271a4a58cb4; 0 level parameters
 -- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.original_first": b5d5a6f458e9e5ca69d09fa11ad4c3a57aa9c74833bf55501e94b04168e7a7be; 0 level parameters
 -- content hash of the statement of "Rattle.healfile.crate.proofs.Promises.unharmed": 06417060362a37dbc58529584fab64075179b26ae3a2958c7837fc37f6701d9a; 0 level parameters

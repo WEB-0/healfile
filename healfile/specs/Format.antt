@@ -7,10 +7,11 @@ from Rattle.coilmend.specs.Bytes use AreBytes
 from Rattle.coilmend.specs.Code use parity
 from Rattle.coilmend.specs.Mend use differences
 from native.Bool use eqb
-from native.List use get_or, length, replicate
+from native.List use drop, get_or, length, replicate, take
 from std.Bool use cond
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
 -- f 0, f 1, and so on.
@@ -90,13 +91,57 @@ IsOneRun size checks file stored from_place =
         → (at < from_place) ⊎ (from_place + checks / 2 * words size file ≤ at)
         → get_or stored at 0 ≡ get_or (protect size checks file) at 0)
 
--- The exit status and the output of `restore`, if no read or write fails. Either the output is the one file that fits,
--- or there is no such file, and then the output is empty.
+-- ---- What is promised where bytes are lost or added
+
+-- `stored`, made `long` bytes long at one place. Zeros stand there for what is missing, or what is too much is left out.
+-- If the length is right already, nothing changes.
+abbrev pub realigned : (long at : ℕ) → List ℕ → List ℕ
+realigned long at stored =
+    take at stored
+    ++ replicate (long - length stored) 0
+    ++ drop (at + (length stored - long)) stored
+
+-- `stored` is repairable once its length is set right at one place, or it is without that.
+abbrev pub Fits : (size checks : ℕ) (file stored : List ℕ) → Type 0
+Fits size checks file stored =
+    (at : ℕ) × IsRepairable size checks file
+      (realigned (length (protect size checks file)) at stored)
+
+-- One run of `lost` bytes from `from_place` on is gone, and `others` stand in its place. Both have up to `checks / 4` bytes
+-- for each word, and either may be empty: then bytes were only added, or only lost. The rest is as it was written.
+abbrev pub IsOneSplice :
+    (size checks : ℕ) (file stored : List ℕ) (from_place lost : ℕ) (others : List ℕ) → Type 0
+IsOneSplice size checks file stored from_place lost others =
+    AreBytes others
+    × (from_place + lost ≤ length (protect size checks file))
+    × (lost ≤ checks / 4 * words size file)
+    × (length others ≤ checks / 4 * words size file)
+    × (stored ≡ take from_place (protect size checks file)
+          ++ others
+          ++ drop (from_place + lost) (protect size checks file))
+
+-- ---- What `restore` does
+
+-- What it makes of the stored bytes. If a file fits them as they are, it gives that one, and there is no other. If not, it
+-- looks for bytes that were lost or added. It gives nothing only if it finds nothing, or if it finds several files.
+abbrev pub IsRestored : (stored : List ℕ) → Option (List ℕ) → Type 0
+IsRestored stored (some output) =
+    AreBytes output
+    × Fits 223 32 output stored
+    × ((file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → output ≡ file)
+    × ((file others : List ℕ) (from_place lost : ℕ)
+        → AreBytes file
+        → IsOneSplice 223 32 file stored from_place lost others
+        → (output ≡ file) ⊎ IsRepairable 223 32 output stored)
+IsRestored stored none =
+    ((file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored)
+    × ((file others : List ℕ) (from_place lost : ℕ)
+        → AreBytes file
+        → IsOneSplice 223 32 file stored from_place lost others
+        → (other : List ℕ) × AreBytes other × (other ≢ file) × Fits 223 32 other stored)
+
+-- The exit status and the output, if no read or write fails.
 abbrev pub Restores : (status : ℕ) (stored output : List ℕ) → Type 0
 Restores status stored output =
-    ((status ≡ 0)
-      × IsRepairable 223 32 output stored
-      × ((file : List ℕ) → AreBytes file → IsRepairable 223 32 file stored → output ≡ file))
-    ⊎ ((status ≡ 2)
-        × (output ≡ [])
-        × ((file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored))
+    ((status ≡ 0) × IsRestored stored (some output))
+    ⊎ ((status ≡ 2) × (output ≡ []) × IsRestored stored none)

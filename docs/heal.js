@@ -119,8 +119,8 @@ function mend (body, n, w) {
   return true
 }
 
-// The file that fits, or null if there is none.
-export function restore (stored) {
+// The file that fits the bytes as they are, or null.
+export function unmoved (stored) {
   const n = stored.length / HEIGHT
   if (n < 1 || n % 1) return null
   const body = stored.slice(0, SIZE * n)
@@ -134,3 +134,43 @@ export function restore (stored) {
   const file = body.subarray(0, length)
   return new DataView(body.buffer).getUint32(length, true) === crc32(file) ? file : null
 }
+
+// Bytes w, w + step and so on of what is stored, once its length is set right at one place, `at`: there, zeros stand for
+// what is missing, or what is too much is left out.
+function realigned (stored, long, at, w = 0, step = 1) {
+  const bytes = new Uint8Array(Math.ceil((long - w) / step))
+  for (let i = 0, p = w; p < long; i++, p += step) {
+    const q = p < at ? p : p + stored.length - long
+    if (p < at || q >= at) bytes[i] = stored[q]
+  }
+  return bytes
+}
+
+// Whether the padded file can end as it has to, with a 1 and at most 222 zeros. Most tries fail at the first word here.
+function mayEnd (stored, n, at) {
+  for (let w = n - 1; w >= 0 && w >= n - SIZE; w--) {
+    const word = realigned(stored, HEIGHT * n, at, w, n)
+    if (divide(word, 1, 0) && !mend(word, 1, 0)) return false
+    if (word[SIZE - 1]) return word[SIZE - 1] === 1
+  }
+  return n < SIZE
+}
+
+// The one file that fits after bytes were lost or added in one run, up to 8 of each word. For each number of words that
+// there may have been, one of 18 places is near enough. Null also if two files fit, since nobody can tell which it was.
+function moved (stored) {
+  let found = null
+  for (let n = Math.ceil(stored.length / 263); n <= stored.length / 247; n++) {
+    if (n * HEIGHT === stored.length) continue
+    for (let at = 0; at <= HEIGHT * n; at += 15 * n) {
+      const file = mayEnd(stored, n, at) && unmoved(realigned(stored, HEIGHT * n, at))
+      if (!file) continue
+      if (found && (found.length !== file.length || found.some((byte, p) => byte !== file[p]))) return null
+      found = file
+    }
+  }
+  return found
+}
+
+// The file that was protected, or null if none fits.
+export const restore = stored => unmoved(stored) ?? moved(stored)

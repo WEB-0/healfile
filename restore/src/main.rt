@@ -1,15 +1,15 @@
 //! Reads what `protect` wrote from standard input, damaged or not, and writes the file to standard output.
-//! It exits with 0, with 1 if a read or a write fails, or with 2 if no file fits, as after too much damage.
+//! It exits with 0, with 1 if a read or a write fails, or with 2 if it can't tell what the file was, as after too much damage.
 //! It may abort when memory runs out.
 
 #![never_panics]
 
 ghost { from Rattle.cli.specs.Filter use Exits, OnCourse };
-ghost { from Rattle.healfile.specs.Format use IsRepairable, Restores };
+ghost { from Rattle.healfile.specs.Format use Fits, Restores };
 ghost { from Rattle.std.specs.System.Io use Own, all_calls };
 
 fn main() -> u8
-    always io { Own (OnCourse λ stored output. IsRepairable 223 32 output stored) io.log }
+    always io { Own (OnCourse λ stored output. Fits 223 32 output stored) io.log }
     ensures io { Exits (Restores result) (all_calls io.log) result }
 {
     let Some(stored) = cli::read_input() else {

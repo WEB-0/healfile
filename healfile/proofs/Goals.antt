@@ -2,33 +2,54 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod Goals {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌%◌, ◌*◌, ◌+◌, ◌/◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.coilmend.specs.Code use parity, remainder
+from Rattle.core.specs.Lemmas.Text.Pattern use same_bytes
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
 from Rattle.healfile.crate.needs use
-    column-places-preserved-goal, mended-words-preserved-goal,
+    aligned-returns-clause-fits-goal, aligned-returns-clause-found-goal,
+    aligned-returns-else-mended-clause-found-goal, aligned-returns-else-unpadded-clause-found-goal,
+    aligned-returns-then-len-n-clause-found-goal, aligned-weave-requires-goal,
+    column-places-preserved-goal, differs-returns-clause-no-goal, differs-returns-clause-yes-goal,
+    is_almost_empty-loop-byte-preserved-goal, may_end-returns-else-nearest-goal,
+    may_end-returns-goal, may_end-returns-then-last-ne0-goal, may_end-zeros-init-goal,
+    may_end-zeros-preserved-goal, mended-words-preserved-goal,
+    moved-returns-goal, moved-returns-then-differs-goal, moved-tries-preserved-3-goal,
+    moved-tries-preserved-goal, nearest-returns-then-is_almost_empty-clause-found-goal,
+    nearest-returns-then-is_almost_empty-clause-near-goal,
     nearest-returns-then-is_codeword-clause-found-goal,
     nearest-returns-then-is_codeword-clause-near-goal,
     protect-column-word-requires-clause-enough-goal, protect-overflow_mul-result-goal,
     protect-returns-goal, protect-weave-requires-goal, protect-words-init-goal,
-    protect-words-preserved-goal, protect-words-smaller-goal, restore-returns-clause-fits-goal,
-    restore-returns-clause-found-goal, restore-returns-else-mended-clause-found-goal,
-    restore-returns-else-unpadded-clause-found-goal, restore-returns-then-len-n-clause-found-goal,
-    restore-returns-then-len-ne0-clause-found-goal, unpadded-returns-then-last-eq1-goal,
+    protect-words-preserved-goal, protect-words-smaller-goal, put_back-returns-goal,
+    put_back-returns-then-at-front-goal, restore-returns-in-Some-goal,
+    torn_word-places-preserved-goal, unmoved-returns-clause-fits-goal,
+    unmoved-returns-then-len-ne0-clause-found-goal, unpadded-returns-then-last-eq1-goal,
     unpadded-returns-then-last-ne0-goal, unpadded-zeros-preserved-goal, weave-bytes-preserved-goal,
     weave-in_bounds-value-goal
+from Rattle.healfile.crate.proofs.EndLaws use
+    counted, empty-near, empty-only, ends-at-first, ends-further, no-end, not-a-word, not-an-end
 from Rattle.healfile.crate.proofs.LoopLaws use
     bytes-of-items, drop-one, drop-other, drop-zero, further, get-of-found, grown-all, in-reach,
     less-to-do, near-itself, next-byte, next-mended, next-word, nothing-yet, one-more, only-itself,
     words-are-long
+from Rattle.healfile.crate.proofs.MovedLaws use
+    length-realigned, lost-behind, lost-in-front, nothing-moves, read-behind, read-in-front,
+    realigned-bytes
 from Rattle.healfile.crate.proofs.ProtectLaws use all-written, body-of, length-resized
 from Rattle.healfile.crate.proofs.RestoreLaws use
-    it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, whole-words
-from Rattle.healfile.specs.Format use column, sealed, word
-from Rattle.healfile.specs.Steps use AreMended, unpadded
-from native.List use get_or, length, length-append
-from std.List use [], ◌++◌, ◌∷◌
+    it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, parts-are-long, whole-words
+from Rattle.healfile.crate.proofs.SearchLaws use
+    all-tried, as-it-is, as-tried, from-tried, none-more, one-more-file, same-again, several
+from Rattle.healfile.specs.Format use IsRepairable, column, realigned, sealed, word
+from Rattle.healfile.specs.Steps use AreMended, EndsBefore, others, unpadded
+from native.Bool use eqb
+from native.List use get_or, length, length-append, replicate
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
 from std.Option use none, some, some-injective
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- protect
 
@@ -105,78 +126,260 @@ protect-returns known =
 
 -- ---- restore
 
-pub restore-returns-then-len-ne0-clause-found : restore-returns-then-len-ne0-clause-found-goal {𝓁}
-restore-returns-then-len-ne0-clause-found known file are fits = absurd (
+pub restore-returns-in-Some : restore-returns-in-Some-goal {𝓁}
+restore-returns-in-Some known =
+    as-it-is known.args.stored.now known.in-Some.field-0 known.unmoved.result known.in-Some.is
+      known.unmoved.ensures.fits known.unmoved.ensures.found
+
+pub unmoved-returns-then-len-ne0-clause-found : unmoved-returns-then-len-ne0-clause-found-goal {𝓁}
+unmoved-returns-then-len-ne0-clause-found known file are fits = absurd (
     no-whole-words file known.args.stored.now known.len.result known.len.ensures.value
       known.if-len-ne0.is fits)
 
-pub restore-returns-else-mended-clause-found : restore-returns-else-mended-clause-found-goal {𝓁}
-restore-returns-else-mended-clause-found known file are fits =
+pub unmoved-returns-clause-fits : unmoved-returns-clause-fits-goal {𝓁}
+unmoved-returns-clause-fits known file is =
     let stored = known.args.stored.now in
     let long =
-      whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
-        known.if-len-ne0.is known.len-2.ensures.value known.n.is in
+      whole-words stored known.len.result known.len-2.result (known.len-2.result / 255)
+        known.len.ensures.value known.if-len-ne0.is known.len-2.ensures.value refl in
+    let it = known.aligned.ensures.fits file is in
+    (it.0,
+      subst (IsRepairable 223 32 file)
+        (nothing-moves (255 * (known.len-2.result / 255)) 0 stored long) it.1)
+
+-- ---- The tries
+
+pub moved-tries-preserved : moved-tries-preserved-goal {𝓁}
+moved-tries-preserved known =
+    let stored = known.args.stored.now in
+    let t = known.tries.next in
+    let same : t / 18 * 255 ≡ length stored =
+      ap (λ m. m * 255) (sym known.n.is) ∙ known.if-n-len.is ∙ known.len-3.ensures.value in
+    none-more (length stored / 263 * 18) stored t known.next-2.result known.tries.found
+      known.next-2.is
+      (λ file are fits.
+        known.requires file are (
+          subst (IsRepairable 223 32 file) (same-again t stored same) fits)) known.tries.invariant
+
+pub moved-tries-preserved-3 : moved-tries-preserved-3-goal {𝓁}
+moved-tries-preserved-3 known =
+    let stored = known.args.stored.now in
+    let t = known.tries.next in
+    let n = known.n.result in
+    let file = known.in-Some.field-0 in
+    let right = known.aligned-file.ensures.fits file known.in-Some.is in
+    one-more-file (length stored / 263 * 18) stored t known.next-2.result known.tries.found file
+      known.next-2.is right.0 (as-tried t n file stored known.n.is right.1)
+      (λ other is.
+        known.differs.ensures.no known.if-differs.is other is ∙ known.deref.ensures.value)
+      (λ other are fits.
+        sym known.in-Some.is
+        ∙ known.aligned-file.ensures.found other are (from-tried t n other stored known.n.is fits))
+      known.tries.invariant
+
+pub moved-returns-then-differs : moved-returns-then-differs-goal {𝓁}
+moved-returns-then-differs known =
+    let stored = known.args.stored.now in
+    let t = known.tries.next in
+    let file = known.in-Some.field-0 in
+    let right = known.aligned-file.ensures.fits file known.in-Some.is in
+    let other = known.differs.ensures.yes known.if-differs.is in
+    several (length stored / 263 * 18) stored
+      (bytes-of-items stored known.ranges.stored-items) refl known.requires t known.tries.found file
+      other.0 known.tries.invariant other.1
+      (λ same. other.2 (same ∙ sym known.deref.ensures.value)) right.0
+      (as-tried t known.n.result file stored known.n.is right.1)
+
+pub moved-returns : moved-returns-goal {𝓁}
+moved-returns known =
+    let stored = known.args.stored.now in
+    all-tried (length stored / 263 * 18) stored
+      (bytes-of-items stored known.ranges.stored-items) refl known.requires known.tries.next
+      known.tries.found
+      (omega only (known.len-2.ensures.value, known.end.is, known.tries-test.is))
+      known.tries.invariant
+
+-- What the comparison of two files says. The code sees the one that was found before through a borrow, as `shown`.
+mod _ (other shown file : List ℕ) (equal : Bool) (same : shown ≡ other)
+    (is : equal ≡ list_eq (λ x y. is_eq (nat_cmp x y)) shown file) where
+  the-same : not equal ≡ false → other ≡ file
+  the-same answer =
+      let yes-equal : equal ≡ true = of-not equal answer in
+      sym same ∙ (same_bytes shown file).0 (sym is ∙ yes-equal)
+    where
+      of-not : (it : Bool) → not it ≡ false → it ≡ true
+      of-not true _ = refl
+      of-not false is = absurd cc
+
+  another : not equal ≡ true → other ≢ file
+  another answer the-file = of-not equal (is ∙ (same_bytes shown file).1 (same ∙ the-file)) answer
+    where
+      of-not : (it : Bool) → it ≡ true → not it ≡ true → ⊥
+      of-not true _ is = absurd cc
+      of-not false is _ = absurd cc
+
+pub differs-returns-clause-yes : differs-returns-clause-yes-goal {𝓁}
+differs-returns-clause-yes known is =
+    elim known.match-found.branch [
+      | inl way ↦
+          (way.in-Some.field-0, way.in-Some.is,
+            another way.in-Some.field-0 way.as_slice.result.now known.args.file.now way.eq.result
+              way.as_slice.ensures.value way.eq.ensures.value (sym way.value-is ∙ is))
+      | inr way ↦ (let impossible : false ≡ true = sym way.value-is ∙ is in absurd cc)
+    ]
+
+pub differs-returns-clause-no : differs-returns-clause-no-goal {𝓁}
+differs-returns-clause-no known is other found =
+    elim known.match-found.branch [
+      | inl way ↦
+          some-injective other way.in-Some.field-0 (sym found ∙ way.in-Some.is)
+          ∙ the-same way.in-Some.field-0 way.as_slice.result.now known.args.file.now way.eq.result
+              way.as_slice.ensures.value way.eq.ensures.value (sym way.value-is ∙ is)
+      | inr way ↦ (let impossible : some other ≡ none = sym found ∙ way.in-None.is in absurd cc)
+    ]
+
+-- ---- One try
+
+pub aligned-returns-else-mended-clause-found : aligned-returns-else-mended-clause-found-goal {𝓁}
+aligned-returns-else-mended-clause-found known file are fits =
+    let long = 255 * known.args.n in
+    let stored = realigned long known.args.front known.args.stored.now in
     absurd (
-      not-lost file stored known.n.result are fits long
+      not-lost file stored known.args.n are fits
+        (length-realigned long known.args.front known.args.stored.now known.requires.within)
         (known.mended-words.ensures.lost known.in-None.is))
 
-pub restore-returns-else-unpadded-clause-found : restore-returns-else-unpadded-clause-found-goal {𝓁}
-restore-returns-else-unpadded-clause-found known file are fits =
-    let stored = known.args.stored.now in
-    let long =
-      whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
-        known.if-len-ne0.is known.len-2.ensures.value known.n.is in
+pub aligned-returns-else-unpadded-clause-found :
+    aligned-returns-else-unpadded-clause-found-goal {𝓁}
+aligned-returns-else-unpadded-clause-found known file are fits =
+    let long = 255 * known.args.n in
+    let stored = realigned long known.args.front known.args.stored.now in
     let impossible : none ≡ some (sealed file) =
       sym known.in-None-unpadded.is
-      ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
-          known.weave.result known.unpadded-content.result long
+      ∙ it-is-the-file stored known.args.n known.in-Some.field-0 known.deref.result.now
+          known.weave.result known.unpadded-content.result
+          (length-realigned long known.args.front known.args.stored.now known.requires.within)
           (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
-          known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value file
-          are fits in
+          known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
+          file are fits in
     absurd cc
 
-pub restore-returns-then-len-n-clause-found : restore-returns-then-len-n-clause-found-goal {𝓁}
-restore-returns-then-len-n-clause-found known file are fits =
-    let stored = known.args.stored.now in
-    let long =
-      whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
-        known.if-len-ne0.is known.len-2.ensures.value known.n.is in
+pub aligned-returns-then-len-n-clause-found : aligned-returns-then-len-n-clause-found-goal {𝓁}
+aligned-returns-then-len-n-clause-found known file are fits =
+    let long = 255 * known.args.n in
+    let stored = realigned long known.args.front known.args.stored.now in
     absurd (
-      nothing-fits stored known.n.result known.in-Some.field-0 known.deref.result.now
-        known.weave.result known.unpadded-content.result long
+      nothing-fits stored known.args.n known.in-Some.field-0 known.deref.result.now
+        known.weave.result known.unpadded-content.result
+        (length-realigned long known.args.front known.args.stored.now known.requires.within)
         (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
         known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
-        known.in-Some-unpadded.field-0 known.len-3.result known.in-Some-unpadded.is
-        known.len-3.ensures.value known.if-len-n.is file are fits)
+        known.in-Some-unpadded.field-0 known.len.result known.in-Some-unpadded.is
+        known.len.ensures.value known.if-len-n.is file are fits)
 
-pub restore-returns-clause-fits : restore-returns-clause-fits-goal {𝓁}
-restore-returns-clause-fits known file is =
-    let stored = known.args.stored.now in
-    let long =
-      whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
-        known.if-len-ne0.is known.len-2.ensures.value known.n.is in
-    it-fits stored known.n.result known.in-Some.field-0 known.deref.result.now known.weave.result
-      known.unpadded-content.result long
+pub aligned-returns-clause-fits : aligned-returns-clause-fits-goal {𝓁}
+aligned-returns-clause-fits known file is =
+    let long = 255 * known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    let stored = realigned long front given in
+    it-fits stored known.args.n known.in-Some.field-0 known.deref.result.now known.weave.result
+      known.unpadded-content.result (length-realigned long front given known.requires.within)
       (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
       known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
-      known.in-Some-unpadded.field-0 known.len-3.result known.in-Some-unpadded.is
-      known.len-3.ensures.value (bytes-of-items stored known.ranges.stored-items) known.if-len-n.is
-      file (known.unsealed.ensures.right file is)
+      known.in-Some-unpadded.field-0 known.len.result known.in-Some-unpadded.is
+      known.len.ensures.value
+      (realigned-bytes long front given (bytes-of-items given known.ranges.stored-items))
+      known.if-len-n.is file (known.unsealed.ensures.right file is)
 
-pub restore-returns-clause-found : restore-returns-clause-found-goal {𝓁}
-restore-returns-clause-found known file are fits =
-    let stored = known.args.stored.now in
-    let long =
-      whole-words stored known.len.result known.len-2.result known.n.result known.len.ensures.value
-        known.if-len-ne0.is known.len-2.ensures.value known.n.is in
+pub aligned-returns-clause-found : aligned-returns-clause-found-goal {𝓁}
+aligned-returns-clause-found known file are fits =
+    let long = 255 * known.args.n in
+    let stored = realigned long known.args.front known.args.stored.now in
     known.unsealed.ensures.found file (
       some-injective known.in-Some-unpadded.field-0 (sealed file) (
         sym known.in-Some-unpadded.is
-        ∙ it-is-the-file stored known.n.result known.in-Some.field-0 known.deref.result.now
-            known.weave.result known.unpadded-content.result long
+        ∙ it-is-the-file stored known.args.n known.in-Some.field-0 known.deref.result.now
+            known.weave.result known.unpadded-content.result
+            (length-realigned long known.args.front known.args.stored.now known.requires.within)
             (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
             known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
             file are fits))
+
+pub aligned-weave-requires : aligned-weave-requires-goal {𝓁}
+aligned-weave-requires known =
+    parts-are-long known.args.n
+      (realigned (255 * known.args.n) known.args.front known.args.stored.now) known.in-Some.field-0
+      known.deref.result.now (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
+      known.deref.ensures.value
+
+-- ---- A look at the end first
+
+pub may_end-zeros-init : may_end-zeros-init-goal {𝓁}
+may_end-zeros-init known =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    (omega,
+      ends-at-first n (realigned (255 * n) front given)
+        (length-realigned (255 * n) front given known.requires.within))
+
+pub may_end-returns-else-nearest : may_end-returns-else-nearest-goal {𝓁}
+may_end-returns-else-nearest known _ =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    not-a-word n known.zeros.back (n - known.back.result) (realigned (255 * n) front given)
+      known.torn_word.result known.nearest-word.result
+      (length-realigned (255 * n) front given known.requires.within)
+      (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+      known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+      known.in-None.is
+
+pub may_end-returns-then-last-ne0 : may_end-returns-then-last-ne0-goal {𝓁}
+may_end-returns-then-last-ne0 known is =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    let last = known.element-value.value in
+    not-an-end n known.zeros.back (n - known.back.result) (realigned (255 * n) front given)
+      known.torn_word.result known.nearest-word.result
+      (length-realigned (255 * n) front given known.requires.within)
+      (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+      known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+      known.in-Some.field-0 last known.in-Some.is
+      (ap (λ word. get_or word 222 0) (sym known.deref-last.ensures.value)
+        ∙ get-of-found known.deref-last.result.now 222 0 last known.element-value.is)
+      known.if-last-ne0.is
+      (λ is-one. let impossible : true ≡ false = ap (λ it. eqb it 1) (sym is-one) ∙ is in absurd cc)
+
+pub may_end-zeros-preserved : may_end-zeros-preserved-goal {𝓁}
+may_end-zeros-preserved known =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    let last = known.element-value.value in
+    let stored = realigned (255 * n) front given in
+    let one-more : suc known.zeros.back ≡ known.back.result = omega only known.back.is in
+    (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0),
+      subst (λ back. EndsBefore back n stored) one-more
+        (ends-further n known.zeros.back (n - known.back.result) stored known.torn_word.result
+          known.nearest-word.result (length-realigned (255 * n) front given known.requires.within)
+          (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+          known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+          known.in-Some.field-0 last known.in-Some.is
+          (ap (λ word. get_or word 222 0) (sym known.deref-last.ensures.value)
+            ∙ get-of-found known.deref-last.result.now 222 0 last known.element-value.is)
+          known.if-last-ne0.is))
+
+pub may_end-returns : may_end-returns-goal {𝓁}
+may_end-returns known _ =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    no-end known.zeros.back n (realigned (255 * n) front given)
+      (length-realigned (255 * n) front given known.requires.within) known.zeros-test.is
+      known.zeros.invariant.1
 
 -- ---- The inner functions
 
@@ -223,34 +426,121 @@ weave-bytes-preserved known =
         known.len-at.ensures.value known.element-value.is)
       (omega only (known.len.ensures.value, known.bytes-test.is)) known.bytes.invariant.1
 
+pub torn_word-places-preserved : torn_word-places-preserved-goal {𝓁}
+torn_word-places-preserved known =
+    let n = known.args.n in
+    let which = known.args.which in
+    let bytes = realigned (255 * n) known.args.front known.args.stored.now in
+    let so-far = known.places.word in
+    let here = known.places.at in
+    let byte = known.put_back.result in
+    let after = known.borrow-push.new in
+    let more =
+      one-more (λ place. get_or bytes (place * n + which) 0) so-far after byte 255
+        known.push.ensures.value
+        (known.put_back.ensures.value ∙ ap (λ at. get_or bytes at 0) known.places.invariant.1)
+        (omega only (known.len.ensures.value, known.places-test.is)) known.places.invariant.2 in
+    let count : suc (length so-far) ≡ length after =
+      omega only (ap length known.push.ensures.value, length-append so-far [ byte ]) in
+    (more.0,
+      known.at.is
+        ∙ further n which (length so-far) here known.places.invariant.1
+        ∙ ap (λ m. m * n + which) count,
+      more.1)
+
+pub put_back-returns-then-at-front : put_back-returns-then-at-front-goal {𝓁}
+put_back-returns-then-at-front known =
+    let stored = known.args.stored.now in
+    let value = known.if-at-len.value in
+    elim known.if-at-len.branch [
+      | inl way ↦
+          read-in-front known.args.long known.args.front known.args.at stored known.len.result value
+            known.len.ensures.value known.if-at-front.is
+            (get-of-found stored known.args.at 0 way.element-stored.value way.element-stored.is
+              ∙ sym way.value-is)
+      | inr way ↦
+          lost-in-front known.args.long known.args.front known.args.at stored known.len.result value
+            known.len.ensures.value known.if-at-front.is way.if-at-len.is way.value-is
+    ]
+
+pub put_back-returns : put_back-returns-goal {𝓁}
+put_back-returns known =
+    let stored = known.args.stored.now in
+    let from_end = known.from_end.result in
+    let value = known.if-front-len.value in
+    elim known.if-front-len.branch [
+      | inl way ↦
+          read-behind known.args.long known.args.front known.args.at stored known.len-2.result value
+            known.len-2.ensures.value from_end known.from_end.is known.if-at-front.is known.requires
+            way.len-then-front-len.result way.len-then-front-len.ensures.value way.if-front-len.is
+            (get-of-found stored (way.len-then-front-len.result - from_end) 0
+                way.element-stored.value way.element-stored.is
+              ∙ sym way.value-is)
+      | inr way ↦
+          lost-behind known.args.long known.args.front known.args.at stored known.len-2.result value
+            known.len-2.ensures.value from_end known.from_end.is known.if-at-front.is known.requires
+            way.if-front-len.is way.value-is
+    ]
+
 pub mended-words-preserved : mended-words-preserved-goal {𝓁}
 mended-words-preserved known =
     let n = known.args.n in
-    let stored = known.args.stored.now in
+    let stored = realigned (255 * n) known.args.front known.args.stored.now in
     let so-far = known.words.words in
     let part = known.in-Some.field-0 in
     (omega only (ap length known.push.ensures.value, length-append so-far [ part ],
         known.len.ensures.value, known.words-test.is),
       subst (AreMended n stored) (sym known.push.ensures.value) (
-        next-mended n stored so-far known.column-torn.result part known.nearest-word.result
-          (known.column-torn.ensures.value ∙ ap (column 255 n stored) known.len-2.ensures.value)
+        next-mended n stored so-far known.torn_word-torn.result part known.nearest-word.result
+          (known.torn_word-torn.ensures.value ∙ ap (column 255 n stored) known.len-2.ensures.value)
           known.in-Some.is known.nearest-word.ensures.near known.nearest-word.ensures.found
           known.words.invariant.1))
+
+pub is_almost_empty-loop-byte-preserved : is_almost_empty-loop-byte-preserved-goal {𝓁}
+is_almost_empty-loop-byte-preserved known =
+    let byte = known.in-Some.field-0.now in
+    let rest = known.borrow-next.new in
+    let first : known.loop-byte.byte-iterator ≡ byte ∷ rest =
+      grind only (known.next.ensures.value, known.in-Some.is) in
+    counted known.args.word.now known.loop-byte.byte-iterator rest byte known.loop-byte.left
+      known.if-byte-ne0.left first known.loop-byte.invariant (
+        elim known.if-byte-ne0.branch [
+          | inl way ↦ inl (way.if-byte-ne0.is, way.if-left-eq0.is, way.left-is ∙ way.left-2.is)
+          | inr way ↦ inr (way.if-byte-ne0.is, way.left-is)
+        ])
+
+pub nearest-returns-then-is_almost_empty-clause-near :
+    nearest-returns-then-is_almost_empty-clause-near-goal {𝓁}
+nearest-returns-then-is_almost_empty-clause-near known =
+    let torn = known.args.torn in
+    empty-near torn known.vec!from_zero.result
+      (known.vec!from_zero.ensures.elements ∙ ap (λ n. replicate n 0) known.vec!len.ensures.value)
+      (subst (λ word. others word * 2 ≤ 32) known.deref.ensures.value
+        (known.is_almost_empty.ensures.value known.if-is_almost_empty.is))
+
+pub nearest-returns-then-is_almost_empty-clause-found :
+    nearest-returns-then-is_almost_empty-clause-found-goal {𝓁}
+nearest-returns-then-is_almost_empty-clause-found known =
+    let torn = known.args.torn in
+    empty-only torn known.vec!from_zero.result
+      (known.vec!from_zero.ensures.elements ∙ ap (λ n. replicate n 0) known.vec!len.ensures.value)
+      (subst (λ word. others word * 2 ≤ 32) known.deref.ensures.value
+        (known.is_almost_empty.ensures.value known.if-is_almost_empty.is))
 
 pub nearest-returns-then-is_codeword-clause-near :
     nearest-returns-then-is_codeword-clause-near-goal {𝓁}
 nearest-returns-then-is_codeword-clause-near known =
     let torn = known.args.torn in
-    near-itself torn known.deref.result.now known.is_codeword.result
-      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+    near-itself torn known.deref-2.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref-2.ensures.value
       known.if-is_codeword.is known.is_codeword.ensures.valid
 
 pub nearest-returns-then-is_codeword-clause-found :
     nearest-returns-then-is_codeword-clause-found-goal {𝓁}
 nearest-returns-then-is_codeword-clause-found known =
     let torn = known.args.torn in
-    only-itself torn known.deref.result.now known.is_codeword.result
-      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+    only-itself torn known.deref-2.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref-2.ensures.value
       known.if-is_codeword.is known.is_codeword.ensures.valid
 
 pub unpadded-returns-then-last-eq1 : unpadded-returns-then-last-eq1-goal {𝓁}

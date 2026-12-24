@@ -1,1 +1,0 @@
-This is the next version's `restore`, which also finds bytes that were lost or added. Its proofs aren't finished, so nothing uses it yet. `.github/workflows/next.yml` puts these files over those of the released version, and shows which goals are still open.

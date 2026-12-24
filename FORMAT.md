@@ -26,9 +26,23 @@ The bytes for repair are a Reed-Solomon code over the field with 256 elements:
 
 One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is written over it, reading gives the original.
 
-This doesn't hold for bytes that are lost or added, since all the bytes behind them move.
+## Reading after bytes were lost or added
 
-If a word has more than 16 wrong bytes, step 2 almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times.
+Then all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The programs of release 0.1.0 don't do this yet.
+
+1. Try each `n` from the length divided by 263, rounded up, to the length divided by 247, rounded down. Leave out the `n` with which the length is `255 * n` already.
+2. With each of them, try the 18 places `0`, `15 * n`, `30 * n` and so on up to `255 * n`.
+3. If bytes are missing, put zeros for them behind as many bytes as the place says, or at the end if there aren't that many. If there are too many bytes, leave out those that are too many right behind the place. Now there are `255 * n` bytes.
+4. Go on with steps 2 to 5 above.
+5. If one file comes out of all these tries, or the same one several times, that is the file. Refuse if there is none, or if there are two different ones.
+
+This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place. For one of the 18 places is at most 8 rows of `n` bytes away. Then the wrong bytes are again one run of up to `16 * n`.
+
+Most tries fail at the first word. It is quickest to look at the last words first: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them.
+
+## When a wrong file comes out
+
+If a word has more than 16 wrong bytes, step 2 almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times. After bytes were lost or added, there can be a few such files to check, since there are several places to try.
 
 It can't help if at most 16 bytes of each word differ from another protected file of the same length. That can happen when a new version was only partly written over an older one. Then the older one is the file that fits, and its checksum is right. The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows both.
 

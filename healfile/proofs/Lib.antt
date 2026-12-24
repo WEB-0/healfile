@@ -3,11 +3,14 @@ mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub mod ChecksumGoals
 mod ChecksumLaws
 mod Distance
+mod EndLaws
 mod Example
 mod FormatLaws
 pub mod Goals
 mod LoopLaws
+mod MovedLaws
 mod Promises
 mod ProtectLaws
 mod RestoreLaws
+mod SearchLaws
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

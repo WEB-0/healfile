@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [at most about 1 in 4 billion](#limits), unless an older version is mixed in.
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [less than 1 in 100 million](#limits), unless an older version is mixed in.
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -76,30 +76,37 @@ bazel build //protect //restore        # checks every proof
 
 ## What is proved
 
+This is about the code in this repository. Release 0.1.0 doesn't look for lost or added bytes yet, and [its own page](https://github.com/WEB-0/healfile/blob/v0.1.0/README.md#what-is-proved) says what is proved of it.
+
 Of the two executables, for all input:
 
 - **`protect` writes exactly the format,** as [Format.antt](healfile/specs/Format.antt) defines it.
-- **`restore` writes the one file that fits, or ends with status 2 because none does.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file.
+- **`restore` writes the file that fits.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file. There is never more than one such file.
+- **If none fits, `restore` looks for bytes that were lost or added.** It writes a file only if that fits once the length is set right at one place. It ends with status 2 if it finds none, or if it finds two and can't know which one it was.
 - **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of the right output.
 - **They read standard input and write standard output.** They open no other file and no connection.
 - **They never panic and have no memory errors.** They can still stop early if memory runs out. Only the functions that compute are proved to come to an end, not the loops that read and write.
 
-From this follow [four theorems](healfile/proofs/Promises.antt) about files of every size and content:
+From this follow [six theorems](healfile/proofs/Promises.antt) about files of every size and content:
 
 | Theorem | In words |
 |---|---|
 | `any_one_run` | Overwrite one run of up to 6.27 % of a protected file with anything: `restore` gives the original. |
 | `comes_back` | Change up to 16 bytes in each word, anywhere: `restore` gives the original. |
+| `any_one_splice` | Lose one run of up to 3.13 %, or add up to 3.13 % of anything in one place, or both there: `restore` gives the original, unless another file fits as well. |
+| `one_lost_byte` | Lose one byte, wherever it was: the same. |
 | `original_first` | The original stands unchanged at the front, so you can get it out without this tool. |
 | `unharmed` | Without any damage, a file fits its own protected form. |
 
-You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 300 lines in all. The words about system calls are [Rattle's own](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt).
+Another file can only fit as well if its checksum is right by chance, too. Then `restore` refuses, or it gives that other file if that one fits without any loss.
+
+You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 370 lines in all. The words about system calls are [Rattle's own](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt).
 
 - the lines above the code of [protect](protect/src/main.rt) and [restore](restore/src/main.rt), and [what `Exits` and `OnCourse` mean there](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/examples/zlib/cli/specs/Filter.antt)
 - the format in [Format.antt](healfile/specs/Format.antt), with the bytes for repair in [Code.antt](coilmend/specs/Code.antt) and [Field.antt](coilmend/specs/Field.antt), `differences` in [Mend.antt](coilmend/specs/Mend.antt) and `AreBytes` in [Bytes.antt](coilmend/specs/Bytes.antt)
-- what the four theorems say in [Promises.antt](healfile/proofs/Promises.antt)
+- what the six theorems say in [Promises.antt](healfile/proofs/Promises.antt)
 
-[GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions). It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the four theorems](ci/format.sh) with what they said before.
+[GitHub builds everything after each change](https://github.com/WEB-0/healfile/actions). It also [runs both programs](ci/damage.py) on files that it damages, [plants mistakes](ci/mistakes.py) in the code that the proofs have to refuse, and [compares the six theorems](ci/format.sh) with what they said before.
 
 ### What you still have to trust
 
@@ -109,13 +116,15 @@ You don't have to read the proofs, since every build checks them. To know what t
 
 ## Limits
 
-- It repairs bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help.
+- Release 0.1.0 repairs only bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help. The code in this repository already can, if up to 3 % were lost or added in one place. That comes with the next release.
+- If bytes were lost or added in several places, it usually can't help.
 - It does not help when the whole disk is gone. A second copy on another disk does.
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. This number is calculated, not proved.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, there can be a few such files to check, up to about 20. These numbers are calculated and tried, not proved.
 - If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
+- After bytes were lost or added, `restore` has to try many places. That takes longer than a usual repair, and in a file made on purpose it can take hours.
 - The whole file has to fit into memory a few times over.
 
 ## Credits and license

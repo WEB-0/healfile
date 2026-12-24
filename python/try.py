@@ -48,6 +48,11 @@ while time.monotonic() < end:
     at = rng.randrange(len(stored) - 16 * n + 1)
     assert restore(stored[:at] + os.urandom(16 * n) + stored[at + 16 * n :]) == file
 
+    # One run of up to 8 bytes for each word is lost, or added, or replaced by one of another length.
+    lost, added = rng.choice(((1, 0), (8 * n, 0), (0, 1), (0, 8 * n), (rng.randrange(8 * n), rng.randrange(8 * n))))
+    at = rng.randrange(len(stored) - lost + 1)
+    assert restore(stored[:at] + os.urandom(added) + stored[at + lost :]) == file
+
     # Any 16 bytes in every word, and then far more in one of them.
     damaged = bytearray(stored)
     for word in range(n):

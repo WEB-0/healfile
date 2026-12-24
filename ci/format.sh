@@ -37,7 +37,7 @@ cd "$work"
 antt check src &> checked || { cat checked; exit 1; }
 tail -n 1 checked
 theorems=()
-for name in any_one_run comes_back original_first unharmed; do
+for name in any_one_run any_one_splice comes_back one_lost_byte original_first unharmed; do
   theorems+=(--show "Rattle.healfile.crate.proofs.Promises.$name")
 done
 antt-core --kernel proved --allow-native-ext nat --hashes "${theorems[@]}" "$ANTT_CACHE_DIR" &> result || { cat result; exit 1; }

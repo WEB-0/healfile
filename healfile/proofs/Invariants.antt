@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
-from Rattle.healfile.specs.Format use crc_from, table, word
-from Rattle.healfile.specs.Steps use AreMended
+from Rattle.healfile.specs.Format use crc_from, realigned, table, word
+from Rattle.healfile.specs.Steps use AreMended, EndsBefore, IsFound, others
 use Rattle.healfile.specs.Steps as steps
 use Rattle.healfile.crate.given {𝓁} as given
 from native.List use get_or, length
@@ -36,10 +36,41 @@ weave = record {
   bytes-measure = λ now. now.len - length now.woven;
 }
 
+abbrev pub torn_word : given.torn_word-given
+torn_word = record {
+  places = λ now.
+      let bytes = realigned (255 * now.n) now.front now.stored.now in
+      (length now.word ≤ 255)
+      × (now.at ≡ length now.word * now.n + now.which)
+      × (now.word ≡ table (length now.word) (λ place. get_or bytes (place * now.n + now.which) 0));
+  places-measure = λ now. 255 - length now.word;
+}
+
 abbrev pub mended : given.mended-given
 mended = record {
-  words = λ now. (length now.words ≤ now.n) × AreMended now.n now.stored.now now.words;
+  words = λ now.
+      (length now.words ≤ now.n)
+      × AreMended now.n (realigned (255 * now.n) now.front now.stored.now) now.words;
   words-measure = λ now. now.n - length now.words;
+}
+
+abbrev pub moved : given.moved-given
+moved = record {
+  tries = λ now. IsFound (length now.stored.now / 263 * 18) now.next now.stored.now now.found;
+  tries-measure = λ now. now.end - now.next;
+}
+
+abbrev pub may_end : given.may_end-given
+may_end = record {
+  zeros = λ now.
+      (now.back ≤ now.n) × EndsBefore now.back now.n (realigned (255 * now.n) now.front now.stored.now);
+  zeros-measure = λ now. 223 - now.back;
+}
+
+abbrev pub is_almost_empty : given.is_almost_empty-given
+is_almost_empty = record {
+  loop-byte = λ now.
+      (now.left ≤ 16) × (others now.word.now + now.left ≡ 16 + others now.byte-iterator);
 }
 
 abbrev pub unpadded : given.unpadded-given

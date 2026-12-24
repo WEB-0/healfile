@@ -1,6 +1,6 @@
 // The work behind the page: protects a file, overwrites a stretch of the protected copy, restores it, and compares.
-// It runs beside the page, so that the sliders never stall.
-import { protect, restore } from './heal.js'
+// It runs beside the page, so that the sliders never stall. Nothing is lost or added here, so there is no search for that.
+import { protect, unmoved as restore } from './heal.js'
 
 // What a stretch is overwritten with: random values, but always the same ones for the same place. 255 isn't among them.
 // In a JPEG it begins a marker, browsers stop drawing there, and all that follows would only be grey.

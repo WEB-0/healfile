@@ -8,7 +8,7 @@ from Rattle.coilmend.specs.Lemmas.Code use
 from Rattle.coilmend.specs.Mend use differences
 from Rattle.healfile.crate.proofs.Distance use distance
 from Rattle.healfile.specs.Format use
-    column, crc32, low_bytes, padded, protect, sealed, table, word, words
+    IsOneRun, IsRepairable, column, crc32, low_bytes, padded, protect, sealed, table, word, words
 from Rattle.healfile.specs.Steps use Seen, ended, if_ended, neither, only_zeros, see, seen, unpadded
 from native.Bool use eqb, eqb-eq-true_iff
 from native.List use
@@ -224,6 +224,23 @@ above n which start count place small high =
     omega (lt-div-mul-add {a = start + (n - 1 - which)} {b = n} omega,
       mul-le-mul_right {m = q + count} {n = place} n high, add-mul q count n, small)
 
+-- One run of overwritten bytes hits each word at most 16 times, if it has at most 16 bytes for each word.
+pub one-run : (file stored : List ℕ) (from_place : ℕ)
+    → IsOneRun 223 32 file stored from_place
+    → IsRepairable 223 32 file stored
+one-run file stored from_place run = (run.0, run.1,
+    λ which small.
+      let n = words 223 file in
+      omega (
+        few-differences 255 ((from_place + (n - 1 - which)) / n) 16
+          (λ place. get_or stored (place * n + which) 0)
+          (λ place. get_or (protect 223 32 file) (place * n + which) 0)
+          λ place.
+            either
+              (λ low. run.2 (place * n + which) (inl (below n which from_place place small low)))
+              λ high.
+                run.2 (place * n + which) (inr (above n which from_place 16 place small high))))
+
 not-zeros : {A : Type 0} (e : Bool) → cond e (ended []) neither ≡ only_zeros → A
 not-zeros true is = absurd cc
 not-zeros false is = absurd cc
@@ -290,7 +307,7 @@ take-table zero list low = refl
 take-table (suc n) [] low = absurd omega
 take-table (suc n) (a ∷ list) low = ap (λ l. a ∷ l) (take-table n list omega)
 
-take-bytes : (n : ℕ) (list : List ℕ) → AreBytes list → AreBytes (take n list)
+pub take-bytes : (n : ℕ) (list : List ℕ) → AreBytes list → AreBytes (take n list)
 take-bytes zero list are = record {}
 take-bytes (suc n) [] are = record {}
 take-bytes (suc n) (a ∷ list) are = (are.0, take-bytes n list are.1)

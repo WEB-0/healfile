@@ -14,12 +14,20 @@ ghost { from Rattle.coilmend.specs.Bytes use AreBytes };
 ghost { from Rattle.coilmend.specs.Mend use IsNear };
 ghost { use Rattle.healfile.specs.Format as format };
 ghost { use Rattle.healfile.specs.Steps as steps };
-ghost { from native.List use length };
+ghost { from native.List use get_or, length };
 
 /// How many bytes of the file a word has, how many it has for repair, and both together.
 const SIZE: usize = 223;
 const CHECKS: u8 = 32;
 const WORD: usize = 255;
+
+/// With n words, a file has from 247 n to 263 n bytes after a loss or an addition that can be found.
+const LEAST: usize = 247;
+const MOST: usize = 263;
+
+/// For each number of words, the length is set right at 18 places, with 15 rows of n bytes from one to the next.
+const PLACES: usize = 18;
+const STEP: usize = 15;
 
 /// The file, and after it its checksum and the bytes that repair it.
 pub fn protect(file: &[u8]) -> Vec<u8>
@@ -46,9 +54,22 @@ pub fn protect(file: &[u8]) -> Vec<u8>
 
 /// The file that was protected, if at most 16 bytes of each word are wrong. Then no other file would do.
 ///
-/// Gives `None` if there is no such file.
+/// It also finds the file if bytes were lost or added in one run, up to 8 for each word. Gives `None` if there is no such
+/// file, or if several fit after such a loss.
 pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
-    ensures fits { (file : _) → result ≡ Some file → format.IsRepairable 223 32 file stored.now }
+    ensures { format.IsRestored stored.now result }
+{
+    if let Some(file) = unmoved(stored) {
+        return Some(file);
+    }
+    moved(stored)
+}
+
+/// The file that fits the bytes as they are.
+fn unmoved(stored: &[u8]) -> Option<Vec<u8>>
+    ensures fits {
+        (file : _) → result ≡ Some file → AreBytes file × format.IsRepairable 223 32 file stored.now
+    }
     ensures found {
         (file : _) → AreBytes file → format.IsRepairable 223 32 file stored.now → result ≡ Some file
     }
@@ -56,8 +77,67 @@ pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
     if stored.len() % WORD != 0 {
         return None;
     }
-    let n = stored.len() / WORD;
-    let Some(words) = mended(stored, n) else {
+    aligned(stored, stored.len() / WORD, 0)
+}
+
+/// The one file that fits after the length was set right at one place, where none fits the bytes as they are.
+///
+/// One of the places that this tries is near enough to where bytes were lost or added: the wrong ones between them are at
+/// most 16 of each word. It never stops at the first file, since a second one would show that nobody can tell which it was.
+fn moved(stored: &[u8]) -> Option<Vec<u8>>
+    requires { (file : _) → AreBytes file → ¬ format.IsRepairable 223 32 file stored.now }
+    ensures { format.IsRestored stored.now result }
+{
+    let mut found = None;
+    let mut next = stored.len() / MOST * PLACES;
+    let end = (stored.len() / LEAST + 1) * PLACES;
+    'tries: while next < end {
+        let now = next;
+        next += 1;
+        let n = now / PLACES;
+        if n * WORD == stored.len() {
+            continue;
+        }
+        let Some(file) = aligned(stored, n, now % PLACES * STEP * n) else {
+            continue
+        };
+        if differs(&found, &file) {
+            return None;
+        }
+        found = Some(file);
+    }
+    found
+}
+
+/// Whether another file was found before.
+fn differs(found: &Option<Vec<u8>>, file: &[u8]) -> bool
+    ensures yes { result ≡ true → (other : List ℕ) × (found.now ≡ Some other) × (other ≢ file.now) }
+    ensures no { result ≡ false → (other : List ℕ) → found.now ≡ Some other → other ≡ file.now }
+{
+    match found {
+        Some(other) => other.as_slice() != file,
+        None => false,
+    }
+}
+
+/// The file that fits after the length was set right behind `front`, for n words.
+fn aligned(stored: &[u8], n: usize, front: usize) -> Option<Vec<u8>>
+    requires few { 247 * n ≤ length stored.now }
+    requires within { front ≤ 255 * n }
+    ensures fits {
+        (file : _) → result ≡ Some file
+          → AreBytes file × format.IsRepairable 223 32 file (format.realigned (255 * n) front stored.now)
+    }
+    ensures found {
+        (file : _) → AreBytes file
+          → format.IsRepairable 223 32 file (format.realigned (255 * n) front stored.now)
+          → result ≡ Some file
+    }
+{
+    if !may_end(stored, n, front) {
+        return None;
+    }
+    let Some(words) = mended(stored, n, front) else {
         return None
     };
     let Some(content) = unpadded(weave(&words, SIZE * n)) else {
@@ -67,6 +147,36 @@ pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
         return None;
     }
     unsealed(content)
+}
+
+/// Whether the padded file can end as it has to, with a 1 and at most 222 zeros. If this says no, no file fits.
+///
+/// It looks at the last words first. So most tries that find nothing are over soon, also if a file has little but zeros
+/// and most words are valid whatever was lost.
+fn may_end(stored: &[u8], n: usize, front: usize) -> bool
+    requires few { 247 * n ≤ length stored.now }
+    requires within { front ≤ 255 * n }
+    ensures {
+        result ≡ false
+          → (file : _) → AreBytes file
+          → ¬ format.IsRepairable 223 32 file (format.realigned (255 * n) front stored.now)
+    }
+{
+    let mut back = 0;
+    'zeros: while back < SIZE {
+        if back == n {
+            return true;
+        }
+        back += 1;
+        let Some(word) = nearest(torn_word(stored, n, front, n - back)) else {
+            return false
+        };
+        let last = word[SIZE - 1];
+        if last != 0 {
+            return last == 1;
+        }
+    }
+    false
 }
 
 /// The byte at `which` and each n-th after it, `height` in all.
@@ -98,17 +208,45 @@ fn weave(words: &[Vec<u8>], len: usize) -> Vec<u8>
     woven
 }
 
-/// The valid word near each column. Gives `None` if a column has none.
-fn mended(stored: &[u8], n: usize) -> Option<Vec<Vec<u8>>>
-    requires { length stored.now ≡ 255 * n }
-    ensures all {
-        (words : _) → result ≡ Some words → (length words ≡ n) × steps.AreMended n stored.now words
+/// Word `which` of n as it was stored, if the length is set right behind `front`.
+fn torn_word(stored: &[u8], n: usize, front: usize, which: usize) -> Vec<u8>
+    requires few { 247 * n ≤ length stored.now }
+    requires inside { which < n }
+    ensures { result ≡ format.column 255 n (format.realigned (255 * n) front stored.now) which }
+{
+    let mut word = Vec::with_capacity(WORD);
+    let mut at = which;
+    'places: while word.len() < WORD {
+        word.push(put_back(stored, WORD * n, front, at));
+        at += n;
     }
-    ensures lost { result ≡ None → steps.IsLost n stored.now }
+    word
+}
+
+/// Byte `at`, if there are to be `long` bytes and the length is set right behind `front`. A lost byte is 0.
+fn put_back(stored: &[u8], long: usize, front: usize, at: usize) -> u8
+    requires { at < long }
+    ensures { result ≡ get_or (format.realigned long front stored.now) at 0 }
+{
+    if at < front {
+        return if at < stored.len() { stored[at] } else { 0 };
+    }
+    let from_end = long - at;
+    if front + from_end <= stored.len() { stored[stored.len() - from_end] } else { 0 }
+}
+
+/// The valid word near each column, if the length is set right behind `front`. Gives `None` if a column has none.
+fn mended(stored: &[u8], n: usize, front: usize) -> Option<Vec<Vec<u8>>>
+    requires { 247 * n ≤ length stored.now }
+    ensures all {
+        (words : _) → result ≡ Some words
+          → (length words ≡ n) × steps.AreMended n (format.realigned (255 * n) front stored.now) words
+    }
+    ensures lost { result ≡ None → steps.IsLost n (format.realigned (255 * n) front stored.now) }
 {
     let mut words = Vec::with_capacity(n);
     'words: while words.len() < n {
-        let torn = column(stored, WORD, n, words.len());
+        let torn = torn_word(stored, n, front, words.len());
         let Some(word) = nearest(torn) else {
             return None
         };
@@ -117,15 +255,35 @@ fn mended(stored: &[u8], n: usize) -> Option<Vec<Vec<u8>>>
     Some(words)
 }
 
-/// The valid word that differs from this one in at most 16 places. Mending takes long, and most words are valid already.
+/// The valid word that differs from this one in at most 16 places. Mending takes long, and most words are valid already or
+/// have little but zeros.
 fn nearest(torn: Vec<u8>) -> Option<Vec<u8>>
     ensures near { (word : _) → result ≡ Some word → IsNear 32 torn word }
     ensures found { (near : _) → length torn ≤ 255 → IsNear 32 torn near → result ≡ Some near }
 {
+    if is_almost_empty(&torn) {
+        return Some(vec![0; torn.len()]);
+    }
     if code::is_codeword(&torn, CHECKS) {
         return Some(torn);
     }
     mend::mend(&torn, CHECKS)
+}
+
+/// If this says yes, at most 16 bytes aren't 0. Then a word of zeros is the valid one nearby.
+fn is_almost_empty(word: &[u8]) -> bool
+    ensures { result ≡ true → steps.others word.now * 2 ≤ 32 }
+{
+    let mut left = CHECKS / 2;
+    for &byte in word {
+        if byte != 0 {
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+        }
+    }
+    true
 }
 
 /// Takes away the zeros at the end and the 1 before them. Gives `None` if there is no such 1.

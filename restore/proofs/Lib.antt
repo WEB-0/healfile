@@ -5,15 +5,15 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Prim.Native.Nat use ℕ
 from Rattle.cli.specs use Moved
 from Rattle.cli.specs.Filter use Exits, NoneFailed, OnCourse, ReadAll
-from Rattle.healfile.specs.Format use IsRepairable, Restores
+from Rattle.healfile.specs.Format use Fits, IsRestored, Restores
 use Rattle.restore.crate.needs {𝓁} as needs
 from Rattle.std.specs.Lemmas.Claims use only_own
 from Rattle.std.specs.System.Io use Exchange, bytes_in
 from RattleStatements.Proofs.OwnCalls use own_steps
 from std.List use List, []
 from std.Logic use inl, inr
-from std.Option use Option, none, some, some-injective
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- What `read_input` promises, if it gave the stored bytes.
 moved : (calls : List Exchange) (result : Option (List ℕ)) (stored : List ℕ)
@@ -45,17 +45,14 @@ on-course IsRight Follows calls follows (only, inl nothing) = (only, inl nothing
 on-course IsRight Follows calls follows (only, inr (ended, rest, are, right)) =
     (only, inr (ended, rest, are, follows _ _ right))
 
-carried : (input stored output file : List ℕ)
+-- What `restore` promises, once it is known what it gave, and what it was given.
+restored : (input stored : List ℕ) (result it : Option (List ℕ))
     → input ≡ stored
-    → output ≡ file
-    → IsRepairable 223 32 file stored
-    → IsRepairable 223 32 output input
-carried input stored output file is-input is-output fits =
-    subst (IsRepairable 223 32 output) (sym is-input)
-      (subst (λ o. IsRepairable 223 32 o stored) (sym is-output) fits)
-
-none-some : (file : List ℕ) → none ≡ some file → ⊥
-none-some file is = absurd cc
+    → result ≡ it
+    → IsRestored stored result
+    → IsRestored input it
+restored input stored result it is-input is right =
+    subst (λ from. IsRestored from it) (sym is-input) (subst (IsRestored stored) is right)
 
 pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
 main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
@@ -71,11 +68,9 @@ main-returns-else-restore known _ ends =
           rw (only_own ends)
             (λ _. (read.1,
                 inr (refl, read.0.wrote,
-                  λ file are fits. none-some file (
-                    sym known.in-None-restore.is
-                    ∙ known.restore-file.ensures.found file are (
-                        subst (IsRepairable 223 32 file)
-                          (read.0.read ∙ sym known.deref.ensures.value) fits)))),
+                  restored (bytes_in 0 known.read_input-stored.io) known.deref.result.now
+                    known.restore-file.result none (read.0.read ∙ sym known.deref.ensures.value)
+                    known.in-None-restore.is known.restore-file.ensures.value)),
               λ failed. absurd (failed read.0.well));
     }
 
@@ -89,10 +84,11 @@ main-write_output-always known =
         known.read_input-stored.ensures.io in
     own_steps λ calls.
       on-course (λ input output. (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
-        (λ input output. IsRepairable 223 32 output input) calls λ input output it.
-        carried input stored output file (it.0 ∙ read.0.read ∙ sym known.deref.ensures.value)
-          (it.1 ∙ known.deref-2.ensures.value)
-          (known.restore-file.ensures.fits file known.in-Some-restore.is)
+        (λ input output. Fits 223 32 output input) calls λ input output it.
+        (restored input stored known.restore-file.result (some output)
+          (it.0 ∙ read.0.read ∙ sym known.deref.ensures.value)
+          (known.in-Some-restore.is ∙ ap some (sym (it.1 ∙ known.deref-2.ensures.value)))
+          known.restore-file.ensures.value).1
 
 pub main-returns : needs.main-returns-goal
 main-returns known _ ends =
@@ -111,16 +107,10 @@ main-returns known _ ends =
               (status ≡ 0) × (input ≡ bytes_in 0 before) × (output ≡ known.deref-2.result.now))
             (Restores status) known.write_output.io status
             (λ input output it.
-              let is-input : input ≡ stored = it.1 ∙ read.0.read ∙ sym known.deref.ensures.value in
-              let is-output : output ≡ file = it.2 ∙ known.deref-2.ensures.value in
               inl (it.0,
-                carried input stored output file is-input is-output
-                  (known.restore-file.ensures.fits file known.in-Some-restore.is),
-                λ other are fits.
-                  is-output
-                  ∙ some-injective file other (
-                      sym known.in-Some-restore.is
-                      ∙ known.restore-file.ensures.found other are
-                          (subst (IsRepairable 223 32 other) is-input fits))))
+                restored input stored known.restore-file.result (some output)
+                  (it.1 ∙ read.0.read ∙ sym known.deref.ensures.value)
+                  (known.in-Some-restore.is ∙ ap some (sym (it.2 ∙ known.deref-2.ensures.value)))
+                  known.restore-file.ensures.value))
             known.write_output.ensures.io);
     }
