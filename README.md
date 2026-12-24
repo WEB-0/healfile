@@ -34,7 +34,7 @@ The programs take no file names themselves, so without `<` they wait for input. 
 |---|---|
 | 0 | It worked. |
 | 1 | A read or a write failed, for example because the disk is full. The new file isn't complete, so delete it. |
-| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. The new file is empty. |
+| 2 | `restore` can't tell what the file was: there is too much damage, bytes were [lost or added](#limits), or this never was a protected file. The new file is empty. |
 | any other | The program couldn't run, or it was stopped, for example because memory ran out. Delete the new file. |
 
 If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. It has to be as long as the file:
@@ -82,7 +82,8 @@ Of the two executables, for all input:
 
 - **`protect` writes exactly the format,** as [Format.antt](healfile/specs/Format.antt) defines it.
 - **`restore` writes the file that fits.** A file fits if its protected form is as long as what `restore` read, and differs from it in at most 16 bytes of each word. A word is 255 bytes that lie spread over the file. There is never more than one such file.
-- **If none fits, `restore` looks for a place where bytes were lost or added.** There it puts in zeros for what is missing, or takes out what is too much, so that the length is right again. It writes a file only if that one fits then. By chance there can be two such files. If it finds both, or none, it ends with status 2.
+- **If none fits, `restore` looks for a place where bytes were lost or added.** There it puts in zeros for what is missing, or takes out what is too much, so that the length is right again. It writes a file only if that one fits then.
+- **The status is 2 only if no file fits the bytes as they are.** If all that happened is that up to 3.13 % were lost or added in one place, it is 2 only if by chance another file fits too.
 - **The status is 1 only if a read or a write failed.** Even then, whatever is already written is the start of a correct output.
 - **They read standard input and write standard output.** They open no other file and no connection.
 - **They never panic and have no memory errors.** They can still stop early if memory runs out. Only the functions that compute are proved to come to an end, not the loops that read and write.
@@ -98,7 +99,7 @@ From this follow [six theorems](healfile/proofs/Promises.antt) about files of ev
 | `original_first` | The original stands unchanged at the front, so you can get it out without this tool. |
 | `unharmed` | Without any damage, a file fits its own protected form. |
 
-Another file can only fit then if its checksum happens to be right too. If it fits the bytes as they are, you get that file instead of the original. If not, `restore` refuses, or still gives the original.
+After bytes were lost or added, another file can fit too, but only if the checksum that `protect` writes behind a file happens to be right for that one as well. If that file fits the bytes as they are, you get it instead of the original. If it fits only once the length is set right, `restore` refuses, or still gives the original.
 
 You don't have to read the proofs, since every build checks them. To know what they promise, read these, about 370 lines in all. The words about system calls are [Rattle's own](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/specs/System/Io.antt).
 
@@ -111,18 +112,18 @@ You don't have to read the proofs, since every build checks them. To know what t
 ### What you still have to trust
 
 - Rattle's proof checker, and its model of the processor and of Linux. [Its authors list what can go wrong](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
-- The compiler that checks and builds all this. There is no official download, so [this one](ci/toolchain.env) comes from the authors of coilmend, and its hash is checked. A [second check](ci/format.sh) of the theorems does without it.
+- The compiler that checks and builds all this. There is no official download, so [this one](ci/toolchain.env) comes from the authors of coilmend, [who also wrote the code that mends the words](#credits-and-license), and its hash is checked. A [second check](ci/format.sh) of the theorems does without it.
 - Bazel and GitHub's machines, which run all this. The download comes from there too.
 
 ## Limits
 
-- Release 0.1.0 repairs only bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help. The code in this repository already can, if up to 3 % were lost or added in one place. That comes with the next release.
-- If bytes were lost or added in several places, it usually can't help.
+- Release 0.1.0 repairs only bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help. The code in this repository already can, if up to 3 % were lost or added in one place. That comes with the next release. To have it now, leave out `--branch v0.1.0` when you [build](#check-the-download-or-build-it-yourself), or use [heal.py](python/heal.py) from this repository, which isn't proved.
+- If bytes were lost or added in several places, the code in this repository usually can't help either.
 - After bytes were lost or added, the code in this repository has to try many places. That takes longer than a usual repair, and someone can make a file with which it takes hours.
 - It does not help when the whole disk is gone. A second copy on another disk does.
-- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered, and in one of less than about 114 KB, a block that is missing.
+- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered. A block that is missing is covered only from about 114 KB on, and only by the code in this repository.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, the code in this repository may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
 - If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.

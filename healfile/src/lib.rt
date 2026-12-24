@@ -58,8 +58,8 @@ pub fn protect(file: &[u8]) -> Vec<u8>
 
 /// The file that was protected, if at most 16 bytes of each word are wrong. Then no other file would do.
 ///
-/// It also finds the file if bytes were lost or added in one run, up to 8 for each word. Gives `None` if there is no such
-/// file, or if several fit after such a loss.
+/// It also finds the file if bytes were lost or added in one run, up to 8 for each word, unless by chance another file fits
+/// as well. Gives `None` if it finds no file, or two different ones after setting the length right.
 pub fn restore(stored: &[u8]) -> Option<Vec<u8>>
     ensures { format.IsRestored stored.now result }
 {

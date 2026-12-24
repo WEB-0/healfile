@@ -126,7 +126,8 @@ IsOneSplice size checks file stored from_place lost others =
 -- ---- What `restore` does
 
 -- What it makes of the stored bytes. If a file fits them as they are, it gives that one, and there is no other. If not, it
--- looks for bytes that were lost or added. It gives nothing only if it finds nothing, or if it finds several files.
+-- looks for bytes that were lost or added. After one splice it gives the original then, or nothing if another file fits as
+-- well.
 abbrev pub IsRestored : (stored : List ℕ) → Option (List ℕ) → Type 0
 IsRestored stored (some output) =
     AreBytes output

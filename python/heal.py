@@ -2,7 +2,7 @@
 """protect / restore: a file that survives damage. It is tested against the proved programs, and has the format of ../FORMAT.md.
 
   python3 heal.py protect photo.jpg photo.heal
-  python3 heal.py restore photo.heal photo-again.jpg      (exit 2 and no output if no file fits)
+  python3 heal.py restore photo.heal photo-again.jpg      (exit 2 and no output if no file fits, or two do)
 
 It never writes over a file that exists.
 
@@ -165,7 +165,7 @@ if __name__ == "__main__":
     try:
         with open(sys.argv[2], "rb") as file: data = file.read()
         out = protect(data) if sys.argv[1] == "protect" else restore(data)
-        if out is None: print("too much damage, or not a protected file", file=sys.stderr); sys.exit(2)
+        if out is None: print("too much damage, or not a protected file, or two files fit", file=sys.stderr); sys.exit(2)
         file = open(sys.argv[3], "xb")                                        # x: only if there is no such file
         try:
             with file: file.write(out)

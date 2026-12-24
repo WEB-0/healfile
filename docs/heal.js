@@ -190,5 +190,5 @@ function moved (stored) {
   return found
 }
 
-// The file that was protected, or null if none fits.
+// The file that was protected. Null if none fits, or if two do after bytes were lost or added.
 export const restore = stored => unmoved(stored) ?? moved(stored)
