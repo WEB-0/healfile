@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The proofs about the format. This builds the proof checker from the official source.
+  # The promises about the format once more, with a proof checker that is built here from the official source.
   format:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -60,21 +60,3 @@ jobs:
         with:
           path: ~/bazel-disk
           key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-  # `protect` and `restore` aren't proved yet, so this only shows what is missing. No other step builds them.
-  unfinished:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ci/toolchain.sh
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/bazel-disk
-          key: programs-${{ hashFiles('ci/toolchain.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: programs-${{ hashFiles('ci/toolchain.env') }}-
-      - run: echo "common --disk_cache=$HOME/bazel-disk" >> user.bazelrc
-      - name: Unfinished work
-        run: bazel build --keep_going //healfile //protect //restore || true

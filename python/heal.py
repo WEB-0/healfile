@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""protect / restore: a file that survives damage. Unproved helper in the format of ../FORMAT.md and ../math/src/Heal.antt.
+"""protect / restore: a file that survives damage. It is tested against the proved programs, and has the format of ../FORMAT.md.
 
   python3 heal.py protect < photo.jpg  > photo.heal
   python3 heal.py restore < photo.heal > photo.jpg      (exit 2 and no output if there is too much damage)

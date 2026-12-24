@@ -1,0 +1,83 @@
+//! Filling in bytes that are known to be missing.
+
+use crate::{code, field};
+
+ghost { use Rattle.coilmend.specs.Gaps as twin };
+
+/// The codeword that this is, where `None` stands for each missing byte.
+///
+/// Gives `None` if more are missing than there are bytes of parity, if it has more than 255 bytes, or if no
+/// codeword has the bytes that are there.
+pub fn fill(word: &[Option<u8>], count: u8) -> Option<Vec<u8>>
+    ensures { result ≡ twin.fill count word.now }
+{
+    if word.len() > 255 {
+        return None;
+    }
+    let gaps = gaps_of(word);
+    if gaps.len() > count as usize {
+        return None;
+    }
+    let mut filled = vec![0; word.len()];
+    let mut place = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        filled[i] = match word[i] {
+            Some(byte) => byte,
+            None => missing(word, &gaps, place),
+        };
+        place = field::double(place);
+    }
+    if !code::is_codeword(&filled, count) {
+        return None;
+    }
+    Some(filled)
+}
+
+/// The power of 2 for each gap's place, the last one first.
+pub(crate) fn gaps_of(word: &[Option<u8>]) -> Vec<u8>
+    ensures { result ≡ twin.gaps_of word.now }
+{
+    let mut gaps = Vec::new();
+    let mut place = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        if word[i].is_none() {
+            gaps.push(place);
+        }
+        place = field::double(place);
+    }
+    gaps
+}
+
+/// The byte that is missing at that place.
+fn missing(word: &[Option<u8>], gaps: &[u8], place: u8) -> u8
+    ensures { result ≡ twin.missing word.now gaps.now place }
+{
+    let mut total = 0;
+    let mut at = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        if let Some(byte) = word[i] {
+            total ^= field::times(byte, weight(gaps, place, at));
+        }
+        at = field::double(at);
+    }
+    field::times(total, field::inverse(weight(gaps, place, place)))
+}
+
+/// A factor that is 0 at every gap but the one that is skipped.
+pub(crate) fn weight(gaps: &[u8], skipped: u8, at: u8) -> u8
+    ensures { result ≡ twin.weight gaps.now skipped at }
+{
+    let mut weight = 1;
+    for &place in gaps {
+        if place != skipped {
+            weight = field::times(weight, at ^ place);
+        }
+    }
+    weight
+}

@@ -35,4 +35,4 @@ b2 cd e1 b8 d3 6f b1 b2 91 cd 42 1d bb 45 90 20
 
 The SHA-256 of all 255 bytes is `229a247b861946c6f33aa84a65b09778a85ecc6227fafa2335cfa638eca2d73d`.
 
-The proof checker computes the same bytes from the proved definition: `written7` in [Example.antt](math/src/Example.antt).
+The proof checker computes the same bytes from [the definition](healfile/specs/Format.antt), in [Example.antt](healfile/proofs/Example.antt).

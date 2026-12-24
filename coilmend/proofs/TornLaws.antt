@@ -1,0 +1,432 @@
+-- Bytes wrong and bytes missing in one word. `mend_torn` gives the codeword that is near, if there is one, and nothing
+-- else. The factors of `weighed` are 0 at every gap, so what is left is a word with wrong bytes only, and a root less
+-- for each gap.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.crate.proofs.DistanceLaws use same-of-zero-sum
+from Rattle.coilmend.crate.proofs.GapsLaws use
+    Covers, covers-own, fill-complete, fill-sound, fits-length, gaps-bytes, has, length-weigh,
+    others, weigh, weigh-bytes, weigh-valid, weight-gap, weight-small
+from Rattle.coilmend.crate.proofs.MendLaws use locator-fits, some-locator
+from Rattle.coilmend.crate.proofs.RootLaws use roots, roots-few
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Field use double, inverse, power, times
+from Rattle.coilmend.specs.Gaps use Fits, gaps_of, weight
+from Rattle.coilmend.specs.Lemmas.Field use
+    power-injective, power-small, sum-small, times-cancel, times-not-zero, times-small, zero-times
+from Rattle.coilmend.specs.Mend use
+    ArePresent, IsNear, IsNearTorn, differences, evaluate, locator, mend_torn, misses, torn,
+    torn_more, weighed
+from native.Bool use eqb, ltb
+from native.List use length, length-append
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Places
+
+double-some : (a : ℕ) → a < 256 → (a ≡ 0 → ⊥) → double a ≡ 0 → ⊥
+double-some a small some-a is = go (ltb a 128) refl
+  where
+    go : (low : Bool) → ltb a 128 ≡ low → ⊥
+    go true low =
+        some-a (omega only (ap (λ it. cond it (a * 2) (bit_xor (a * 2) 285)) (sym low) ∙ is))
+    go false low = absurd (
+        omega only (
+          same-of-zero-sum (a * 2) 285
+            (ap (λ it. cond it (a * 2) (bit_xor (a * 2) 285)) (sym low) ∙ is)))
+
+power-some : (n : ℕ) → power n ≡ 0 → ⊥
+power-some zero is = absurd (omega only is)
+power-some (suc n) is = double-some (power n) (power-small n) (power-some n) is
+
+apart : (m n : ℕ) → m < n → n < 255 → eqb (power m) (power n) ≡ false
+apart m n less small = go (eqb (power m) (power n)) refl
+  where
+    go : (same : Bool) → eqb (power m) (power n) ≡ same → eqb (power m) (power n) ≡ false
+    go true is =
+        let equal : power m ≡ power n = grind only is in
+        absurd (omega only (power-injective m n (omega only (less, small)) small equal, less))
+    go false is = is
+
+zero-apart : (n : ℕ) → eqb 0 (power n) ≡ false
+zero-apart n = go (eqb 0 (power n)) refl
+  where
+    go : (same : Bool) → eqb 0 (power n) ≡ same → eqb 0 (power n) ≡ false
+    go true is = let equal : power n ≡ 0 = grind only is in absurd (power-some n equal)
+    go false is = is
+
+has-append : (place : ℕ) (left right : List ℕ)
+    → has place left ≡ false
+    → has place right ≡ false
+    → has place (left ++ right) ≡ false
+has-append place [] right _ away = away
+has-append place (other ∷ left) right away more =
+    let here : eqb place other ≡ false = grind only away in
+    let rest : has place left ≡ false = grind only away in
+    ap (λ b. b || has place (left ++ right)) here ∙ has-append place left right rest more
+
+-- A place after all of these is no gap of them.
+gaps-below : (torn : List (Option ℕ)) (n : ℕ)
+    → length torn ≤ n
+    → n < 255
+    → has (power n) (gaps_of torn) ≡ false
+gaps-below [] n _ _ = refl
+gaps-below (none ∷ rest) n short small =
+    has-append (power n) (gaps_of rest) [ power (length rest) ]
+      (gaps-below rest n (omega only short) small)
+      (ap (λ b. b || false) (go (eqb (power n) (power (length rest))) refl))
+  where
+    go : (same : Bool)
+        → eqb (power n) (power (length rest)) ≡ same
+        → eqb (power n) (power (length rest)) ≡ false
+    go true is =
+        let equal : power n ≡ power (length rest) = grind only is in
+        absurd (
+          omega only
+            (power-injective n (length rest) small (omega only (short, small)) equal, short))
+    go false is = is
+gaps-below (some _ ∷ rest) n short small = gaps-below rest n (omega only short) small
+
+-- The places of the bytes that are there are no gaps.
+abbrev pub Avoids : List ℕ → List (Option ℕ) → Type 0
+Avoids _ [] = Unit {0}
+Avoids gaps (none ∷ rest) = Avoids gaps rest
+Avoids gaps (some _ ∷ rest) = (has (power (length rest)) gaps ≡ false) × Avoids gaps rest
+
+avoids-more : (gaps : List ℕ) (place : ℕ) (torn : List (Option ℕ))
+    → Avoids gaps torn
+    → ((p : ℕ) → p < length torn → eqb (power p) place ≡ false)
+    → Avoids (gaps ++ [ place ]) torn
+avoids-more gaps place [] _ _ = record {}
+avoids-more gaps place (none ∷ rest) away other =
+    avoids-more gaps place rest away λ p small. other p (omega only small)
+avoids-more gaps place (some _ ∷ rest) away other =
+    (has-append (power (length rest)) gaps [ place ] away.0
+        (ap (λ b. b || false) (other (length rest) omega)),
+      avoids-more gaps place rest away.1 λ p small. other p (omega only small))
+
+pub avoids-own : (torn : List (Option ℕ)) → length torn ≤ 255 → Avoids (gaps_of torn) torn
+avoids-own [] _ = record {}
+avoids-own (none ∷ rest) short =
+    avoids-more (gaps_of rest) (power (length rest)) rest (avoids-own rest (omega only short))
+      λ p small. apart p (length rest) small (omega only short)
+avoids-own (some _ ∷ rest) short =
+    (gaps-below rest (length rest) omega (omega only short), avoids-own rest (omega only short))
+
+gaps-not-zero : (torn : List (Option ℕ)) → has 0 (gaps_of torn) ≡ false
+gaps-not-zero [] = refl
+gaps-not-zero (none ∷ rest) =
+    has-append 0 (gaps_of rest) [ power (length rest) ] (gaps-not-zero rest)
+      (ap (λ b. b || false) (zero-apart (length rest)))
+gaps-not-zero (some _ ∷ rest) = gaps-not-zero rest
+
+others-all : (gaps : List ℕ) → has 0 gaps ≡ false → others gaps 0 ≡ length gaps
+others-all [] _ = refl
+others-all (place ∷ rest) away =
+    let here : eqb place 0 ≡ false = grind only away in
+    omega only
+      (ap (λ b. cond {A = ℕ} b 0 1 + others rest 0) here, others-all rest (grind only away))
+
+-- The factor of a byte that is there isn't 0.
+weight-there :
+    (gaps : List ℕ) (x : ℕ) → AreBytes gaps → x < 256 → has x gaps ≡ false → weight gaps 0 x ≡ 0 → ⊥
+weight-there [] x _ _ _ is = absurd (omega only is)
+weight-there (place ∷ rest) x are small away is =
+    times-not-zero (cond (eqb place 0) 1 (bit_xor x place)) (weight rest 0 x)
+      (small-factor (eqb place 0)) (weight-small rest 0 x are.1 small) (some-factor (eqb place 0))
+      (weight-there rest x are.1 small (grind only away)) is
+  where
+    small-factor : (same : Bool) → cond same 1 (bit_xor x place) < 256
+    small-factor true = omega
+    small-factor false = sum-small x place small are.0
+
+    some-factor : (same : Bool) → cond same 1 (bit_xor x place) ≡ 0 → ⊥
+    some-factor true none-here = absurd (omega only none-here)
+    some-factor false none-here =
+        let equal : x ≡ place = same-of-zero-sum x place none-here in
+        absurd (grind only (away, equal))
+
+-- ---- Lengths and bytes
+
+length-weighed : (gaps : List ℕ) (torn : List (Option ℕ)) → length (weighed gaps torn) ≡ length torn
+length-weighed gaps [] = refl
+length-weighed gaps (none ∷ rest) = ap suc (length-weighed gaps rest)
+length-weighed gaps (some _ ∷ rest) = ap suc (length-weighed gaps rest)
+
+length-torn_more : (polynomial : List ℕ) (torn : List (Option ℕ))
+    → length (torn_more polynomial torn) ≡ length torn
+length-torn_more polynomial [] = refl
+length-torn_more polynomial (byte ∷ rest) = ap suc (length-torn_more polynomial rest)
+
+weighed-bytes : (gaps : List ℕ) (torn : List (Option ℕ))
+    → AreBytes gaps
+    → ArePresent torn
+    → AreBytes (weighed gaps torn)
+weighed-bytes gaps [] _ _ = record {}
+weighed-bytes gaps (none ∷ rest) are present = (omega, weighed-bytes gaps rest are present)
+weighed-bytes gaps (some byte ∷ rest) are present =
+    (times-small (weight gaps 0 (power (length rest))) byte
+        (weight-small gaps 0 (power (length rest)) are (power-small (length rest))) present.0,
+      weighed-bytes gaps rest are present.1)
+
+one-most : (same : Bool) → cond {A = ℕ} same 0 1 ≤ 1
+one-most true = omega
+one-most false = omega
+
+-- ---- The weighed word differs from the weighed codeword only where the bytes that are there do
+
+weighed-differences : (gaps : List ℕ) (torn : List (Option ℕ)) (near : List ℕ)
+    → AreBytes gaps
+    → AreBytes near
+    → Covers gaps torn
+    → length near ≡ length torn
+    → differences (weighed gaps torn) (weigh gaps 0 near) ≤ misses torn near
+weighed-differences gaps [] [] _ _ _ _ = omega
+weighed-differences gaps [] (b ∷ near) _ _ _ same = absurd (omega only same)
+weighed-differences gaps (x ∷ rest) [] _ _ _ same = absurd (omega only same)
+weighed-differences gaps (none ∷ rest) (b ∷ near) are are-near covers same =
+    let n = length rest in
+    let lengths : length near ≡ length rest = omega only same in
+    let gone : times (weight gaps 0 (power (length near))) b ≡ 0 =
+      ap (λ m. times (weight gaps 0 (power m)) b) lengths
+      ∙ ap (λ w. times w b)
+          (weight-gap gaps 0 (power n) are (power-small n) covers.0 λ is. power-some n is)
+      ∙ zero-times b are-near.0 in
+    omega only (ap (λ t. cond {A = ℕ} (eqb 0 t) 0 1) gone,
+      weighed-differences gaps rest near are are-near.1 covers.1 (omega only same))
+weighed-differences gaps (some a ∷ rest) (b ∷ near) are are-near covers same =
+    go (omega only same) (eqb a b) refl
+      (weighed-differences gaps rest near are are-near.1 covers (omega only same))
+  where
+    go :
+        length rest ≡ length near
+        → (equal : Bool) → eqb a b ≡ equal
+        → differences (weighed gaps rest) (weigh gaps 0 near) ≤ misses rest near
+        → differences (weighed gaps (some a ∷ rest)) (weigh gaps 0 (b ∷ near))
+          ≤ misses (some a ∷ rest) (b ∷ near)
+    go lengths true is before =
+        let a-b : a ≡ b = grind only is in
+        let product : times (weight gaps 0 (power (length rest))) a
+            ≡ times (weight gaps 0 (power (length near))) b =
+          ap (λ m. times (weight gaps 0 (power m)) a) lengths
+          ∙ ap (times (weight gaps 0 (power (length near)))) a-b in
+        let here : eqb (times (weight gaps 0 (power (length rest))) a)
+              (times (weight gaps 0 (power (length near))) b)
+            ≡ true =
+          grind only product in
+        omega only (ap (λ c. cond {A = ℕ} c 0 1) here, ap (λ c. cond {A = ℕ} c 0 1) is, before)
+    go lengths false is before =
+        omega only
+          (one-most (
+              eqb (times (weight gaps 0 (power (length rest))) a)
+                (times (weight gaps 0 (power (length near))) b)),
+            ap (λ c. cond {A = ℕ} c 0 1) is, before)
+
+-- ---- Where the locator isn't 0, the bytes that are there are right
+
+fits-more : (polynomial gaps : List ℕ) (holes : List (Option ℕ)) (near : List ℕ)
+    → ArePresent holes
+    → AreBytes gaps
+    → AreBytes near
+    → Avoids gaps holes
+    → length near ≡ length holes
+    → Fits (torn polynomial (weighed gaps holes)) (weigh gaps 0 near)
+    → Fits (torn_more polynomial holes) near
+fits-more polynomial gaps [] [] _ _ _ _ _ _ = record {}
+fits-more polynomial gaps [] (b ∷ near) _ _ _ _ same _ = absurd (omega only same)
+fits-more polynomial gaps (x ∷ rest) [] _ _ _ _ same _ = absurd (omega only same)
+fits-more polynomial gaps (none ∷ rest) (b ∷ near) present are are-near away same fits =
+    go (fits-more polynomial gaps rest near present are are-near.1 away (omega only same))
+      (eqb (evaluate polynomial (power (length rest))) 0)
+      (subst
+        (λ m.
+          Fits
+            (cond (eqb (evaluate polynomial (power m)) 0) none (some 0)
+              ∷ torn polynomial (weighed gaps rest))
+            (weigh gaps 0 (b ∷ near)))
+        (length-weighed gaps rest) fits)
+  where
+    go :
+        (Fits (torn polynomial (weighed gaps rest)) (weigh gaps 0 near)
+          → Fits (torn_more polynomial rest) near)
+        → (root : Bool)
+        → Fits
+            (cond root none (some 0) ∷ torn polynomial (weighed gaps rest))
+            (weigh gaps 0 (b ∷ near))
+        → Fits (cond root none none ∷ torn_more polynomial rest) (b ∷ near)
+    go before true f = before f
+    go before false f = before f.1
+fits-more polynomial gaps (some a ∷ rest) (b ∷ near) present are are-near away same fits =
+    go (fits-more polynomial gaps rest near present.1 are are-near.1 away.1 (omega only same))
+      (eqb (evaluate polynomial (power (length rest))) 0)
+      (subst
+        (λ m.
+          Fits
+            (cond (eqb (evaluate polynomial (power m)) 0) none (some (times w a))
+              ∷ torn polynomial (weighed gaps rest))
+            (weigh gaps 0 (b ∷ near)))
+        (length-weighed gaps rest) fits)
+  where
+    w : ℕ
+    w = weight gaps 0 (power (length rest))
+
+    small-w : w < 256
+    small-w = weight-small gaps 0 (power (length rest)) are (power-small (length rest))
+
+    some-w : w ≡ 0 → ⊥
+    some-w = weight-there gaps (power (length rest)) are (power-small (length rest)) away.0
+
+    lengths : length near ≡ length rest
+    lengths = omega only same
+
+    w-same : weight gaps 0 (power (length near)) ≡ w
+    w-same = ap (λ m. weight gaps 0 (power m)) lengths
+
+    cancel : times w a ≡ times (weight gaps 0 (power (length near))) b → a ≡ b
+    cancel equal =
+        sym (times-cancel w a small-w present.0 some-w)
+        ∙ ap (λ t. times t (inverse w)) (equal ∙ ap (λ v. times v b) w-same)
+        ∙ times-cancel w b small-w are-near.0 some-w
+
+    go :
+        (Fits (torn polynomial (weighed gaps rest)) (weigh gaps 0 near)
+          → Fits (torn_more polynomial rest) near)
+        → (root : Bool)
+        → Fits
+            (cond root none (some (times w a)) ∷ torn polynomial (weighed gaps rest))
+            (weigh gaps 0 (b ∷ near))
+        → Fits (cond root none (some a) ∷ torn_more polynomial rest) (b ∷ near)
+    go before true f = before f
+    go before false f = (cancel f.0, before f.1)
+
+-- ---- Counting
+
+gaps-more : (polynomial : List ℕ) (torn : List (Option ℕ))
+    → length (gaps_of (torn_more polynomial torn))
+      ≤ length (gaps_of torn) + roots polynomial (length torn)
+gaps-more polynomial [] = omega
+gaps-more polynomial (none ∷ rest) =
+    go (gaps-more polynomial rest) (eqb (evaluate polynomial (power (length rest))) 0)
+  where
+    more : List (Option ℕ)
+    more = torn_more polynomial rest
+
+    long :
+        length (gaps_of more ++ [ power (length more) ])
+        ≡ length (gaps_of more) + length [ power (length more) ]
+    long = length-append (gaps_of more) [ power (length more) ]
+
+    long-rest :
+        length (gaps_of rest ++ [ power (length rest) ])
+        ≡ length (gaps_of rest) + length [ power (length rest) ]
+    long-rest = length-append (gaps_of rest) [ power (length rest) ]
+
+    go :
+        length (gaps_of more) ≤ length (gaps_of rest) + roots polynomial (length rest)
+        → (root : Bool)
+        → length (gaps_of (cond root none none ∷ more))
+          ≤ length (gaps_of (none ∷ rest)) + (cond root 1 0 + roots polynomial (length rest))
+    go before true = omega only (before, long, long-rest)
+    go before false = omega only (before, long, long-rest)
+gaps-more polynomial (some a ∷ rest) =
+    go (gaps-more polynomial rest) (eqb (evaluate polynomial (power (length rest))) 0)
+  where
+    more : List (Option ℕ)
+    more = torn_more polynomial rest
+
+    long :
+        length (gaps_of more ++ [ power (length more) ])
+        ≡ length (gaps_of more) + length [ power (length more) ]
+    long = length-append (gaps_of more) [ power (length more) ]
+
+    go :
+        length (gaps_of more) ≤ length (gaps_of rest) + roots polynomial (length rest)
+        → (root : Bool)
+        → length (gaps_of (cond root none (some a) ∷ more))
+          ≤ length (gaps_of (some a ∷ rest)) + (cond root 1 0 + roots polynomial (length rest))
+    go before true = omega only (before, long)
+    go before false = omega only before
+
+misses-roots : (polynomial : List ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → Fits (torn_more polynomial torn) word
+    → misses torn word ≤ roots polynomial (length torn)
+misses-roots polynomial [] word _ = omega
+misses-roots polynomial (x ∷ rest) [] fits = absurd fits
+misses-roots polynomial (none ∷ rest) (b ∷ word) fits =
+    go (misses-roots polynomial rest word) (eqb (evaluate polynomial (power (length rest))) 0) fits
+  where
+    go :
+        (Fits (torn_more polynomial rest) word → misses rest word ≤ roots polynomial (length rest))
+        → (root : Bool) → Fits (cond root none none ∷ torn_more polynomial rest) (b ∷ word)
+        → misses rest word ≤ cond root 1 0 + roots polynomial (length rest)
+    go before true f = omega only (before f)
+    go before false f = omega only (before f)
+misses-roots polynomial (some a ∷ rest) (b ∷ word) fits =
+    go (misses-roots polynomial rest word) (eqb (evaluate polynomial (power (length rest))) 0) fits
+  where
+    go :
+        (Fits (torn_more polynomial rest) word → misses rest word ≤ roots polynomial (length rest))
+        → (root : Bool) → Fits (cond root none (some a) ∷ torn_more polynomial rest) (b ∷ word)
+        → cond (eqb a b) 0 1 + misses rest word ≤ cond root 1 0 + roots polynomial (length rest)
+    go before true f = omega only (before f, one-most (eqb a b))
+    go before false f =
+        let here : eqb a b ≡ true = grind only f.0 in
+        omega only (before f.1, ap (λ c. cond {A = ℕ} c 0 1) here)
+
+-- ---- Both directions
+
+pub mend_torn-sound : (count : ℕ) (torn : List (Option ℕ)) (word : List ℕ)
+    → ArePresent torn
+    → AreBytes word
+    → length torn ≤ 255
+    → length (gaps_of torn) ≤ count
+    → mend_torn count torn ≡ some word
+    → IsNearTorn count torn word
+mend_torn-sound count torn word present are short few is =
+    let gaps = gaps_of torn in
+    let c = count - length gaps in
+    let weighed-word = weighed gaps torn in
+    let polynomial = locator c weighed-word in
+    let found = fill-sound count (torn_more polynomial torn) word is in
+    let it = some-locator c weighed-word (weighed-bytes gaps torn (gaps-bytes torn) present) in
+    (are,
+      sym (fits-length (torn_more polynomial torn) word found.0) ∙ length-torn_more polynomial torn,
+      omega only (misses-roots polynomial torn word found.0,
+        roots-few polynomial (length torn) it.0 it.1 short, it.2, few),
+      found.1)
+
+pub mend_torn-complete : (count : ℕ) (torn : List (Option ℕ)) (near : List ℕ)
+    → ArePresent torn
+    → length torn ≤ 255
+    → IsNearTorn count torn near
+    → mend_torn count torn ≡ some near
+mend_torn-complete count torn near present short is =
+    let gaps = gaps_of torn in
+    let g = length gaps in
+    let c = count - g in
+    let weighed-word = weighed gaps torn in
+    let weighed-near = weigh gaps 0 near in
+    let are-gaps = gaps-bytes torn in
+    let are-near = is.0 in
+    let same = is.1 in
+    let valid = is.3 in
+    let are-weighed = weighed-bytes gaps torn are-gaps present in
+    let all-others : others gaps 0 ≡ g = others-all gaps (gaps-not-zero torn) in
+    let close : IsNear c weighed-word weighed-near = (weigh-bytes gaps 0 near are-gaps are-near,
+      length-weigh gaps 0 near ∙ same ∙ sym (length-weighed gaps torn),
+      omega only
+        (weighed-differences gaps torn near are-gaps are-near (covers-own torn) same, is.2),
+      weigh-valid gaps 0 c near are-gaps are-near
+        λ i inside. valid i (omega only (inside, all-others, is.2))) in
+    let polynomial = locator c weighed-word in
+    let it = some-locator c weighed-word are-weighed in
+    let fits =
+      fits-more polynomial gaps torn near present are-gaps are-near (avoids-own torn short) same (
+        locator-fits c weighed-word weighed-near are-weighed
+          (omega only (length-weighed gaps torn, short)) close) in
+    fill-complete count (torn_more polynomial torn) near are-near fits valid
+      (omega only (length-torn_more polynomial torn, short))
+      (omega only
+        (gaps-more polynomial torn, roots-few polynomial (length torn) it.0 it.1 short, it.2, is.2))

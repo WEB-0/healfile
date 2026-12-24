@@ -1,0 +1,130 @@
+-- The goals of `mend_torn` and its loops that the default tactic leaves open.
+
+from RattleGenerated.Prelude use ThisTarget
+mod TornGoals {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.crate.needs use
+    mend-mend_torn-returns-clause-found-goal, mend-mend_torn-returns-clause-near-goal,
+    mend-tear_more-loop-i-init-goal, mend-tear_more-loop-i-preserved-goal,
+    mend-weighed-loop-i-preserved-goal
+from Rattle.coilmend.crate.proofs.LoopLaws use
+    bytes-of-items, present-next, torn_more-gap, torn_more-kept, weighed-byte, weighed-gap
+from Rattle.coilmend.crate.proofs.TornLaws use mend_torn-complete, mend_torn-sound
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Field use double, power
+from Rattle.coilmend.specs.Gaps use gaps_of
+from Rattle.coilmend.specs.Mend use ArePresent, mend_torn, torn_more, weighed
+from Rattle.core.specs.Traits.Clone use all_equal
+from native.List use drop, drop_of_length-le, get_elem?, length, replicate
+from std.List use [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub mend-weighed-loop-i-preserved : mend-weighed-loop-i-preserved-goal {𝓁}
+mend-weighed-loop-i-preserved known =
+    let word = known.args.word.now in
+    let gaps = known.args.gaps.now in
+    let i = known.loop-i.i in
+    let state = known.loop-i.weighed in
+    let inv = known.loop-i.invariant in
+    let next = known.i.result in
+    let further : length word - next ≡ suc (length word - i) =
+      omega only (known.i.is, known.loop-i-test.is, inv.0) in
+    let both : (known.after-match-word.weighed ≡ replicate next 0 ++ weighed gaps (drop next word))
+        × ArePresent (drop next word) =
+      elim known.after-match-word.branch [
+        | inl way ↦
+            let byte = way.in-Some.field-0 in
+            let found : get_elem? word next ≡ some (some byte) =
+              known.element-word.is ∙ ap some way.in-Some.is in
+            (weighed-byte gaps word i next known.loop-i.place byte state
+                known.after-match-word.weighed known.i.is known.loop-i-test.is inv.1 inv.2 found
+                (grind only (way.weighed-is, way.end-value, way.deref_mut.ensures.before,
+                  way.deref_mut.ensures.after, way.times-deref_mut.ensures.value,
+                  way.weight.ensures.value)),
+              present-next word i next known.element-word.value known.i.is known.loop-i-test.is
+                inv.3 known.element-word.is
+                λ other is.
+                  let same : other ≡ byte = grind only (is, way.in-Some.is) in
+                  omega only (same, way.ranges-byte.byte))
+        | inr way ↦
+            (way.weighed-is
+                ∙ weighed-gap gaps word i next state known.i.is known.loop-i-test.is inv.2
+                    (known.element-word.is ∙ ap some way.in-None.is),
+              present-next word i next known.element-word.value known.i.is known.loop-i-test.is
+                inv.3 known.element-word.is λ other is. absurd (grind only (is, way.in-None.is)))
+      ] in
+    (omega only (known.i.is, inv.0),
+      known.double-place.ensures.value ∙ ap double inv.1 ∙ sym (ap power further), both.0, both.1)
+
+pub mend-tear_more-loop-i-init : mend-tear_more-loop-i-init-goal {𝓁}
+mend-tear_more-loop-i-init known =
+    let word = known.args.word.now in
+    let polynomial = known.args.polynomial.now in
+    let n = known.len-i.result in
+    let all : n ≡ length word = grind only known.len-i.ensures.value in
+    let count : known.vec!len.result ≡ n = grind only (all, known.vec!len.ensures.value) in
+    let nothing : 0 ≡ length word - n = omega only all in
+    let past : drop n word ≡ [] = drop_of_length-le word (omega only all) in
+    (omega only all, ap power nothing,
+      all_equal (λ original clone way. grind) (replicate known.vec!len.result none)
+          known.vec!from_elem-torn.result known.vec!from_elem-torn.ensures.elements
+        ∙ ap (λ n. replicate n none) count
+        ∙ sym (append-nil (replicate n none))
+        ∙ ap (λ rest. replicate n none ++ torn_more polynomial rest) (sym past))
+
+pub mend-tear_more-loop-i-preserved : mend-tear_more-loop-i-preserved-goal {𝓁}
+mend-tear_more-loop-i-preserved known =
+    let word = known.args.word.now in
+    let polynomial = known.args.polynomial.now in
+    let i = known.loop-i.i in
+    let state = known.loop-i.torn in
+    let inv = known.loop-i.invariant in
+    let value = known.evaluate.ensures.value in
+    let further : length word - known.i.result ≡ suc (length word - i) =
+      omega only (known.i.is, known.loop-i-test.is, inv.0) in
+    let after : known.if-evaluate-ne0.torn ≡ replicate known.i.result none
+          ++ torn_more polynomial (drop known.i.result word) =
+      elim known.if-evaluate-ne0.branch [
+        | inl way ↦
+            torn_more-kept polynomial word i known.i.result known.loop-i.place
+              way.element-word.value state known.if-evaluate-ne0.torn known.i.is
+              known.loop-i-test.is inv.1 inv.2 (λ is-root. way.if-evaluate-ne0.is (value ∙ is-root))
+              way.element-word.is
+              (grind only (way.torn-is, way.end-value, way.deref_mut.ensures.before,
+                way.deref_mut.ensures.after))
+        | inr way ↦
+            way.torn-is
+            ∙ torn_more-gap polynomial word i known.i.result known.loop-i.place state known.i.is
+                known.loop-i-test.is inv.0 inv.1 inv.2 (sym value ∙ way.if-evaluate-ne0.is)
+      ] in
+    (omega only (known.i.is, inv.0),
+      known.double-place.ensures.value ∙ ap double inv.1 ∙ sym (ap power further), after)
+
+pub mend-mend_torn-returns-clause-near : mend-mend_torn-returns-clause-near-goal {𝓁}
+mend-mend_torn-returns-clause-near known mended is =
+    let word = known.args.word.now in
+    let count = known.args.count in
+    let same : known.fill.result ≡ mend_torn count word = grind only (known.fill.ensures.value,
+      known.deref-4.ensures.value, known.tear_more.ensures.value, known.deref-3.ensures.value,
+      known.locator-polynomial.ensures.value, known.deref-2.ensures.value,
+      known.weighed.ensures.value, known.deref.ensures.value, known.gaps_of-gaps.ensures.value,
+      known.len-3.ensures.value) in
+    let gaps : length (gaps_of word) ≡ known.len-2.result =
+      grind only (known.len-2.ensures.value, known.gaps_of-gaps.ensures.value) in
+    let are : AreBytes mended = grind (bytes-of-items mended, known.fill.range-variants, is) in
+    mend_torn-sound count word mended known.weighed.ensures.present are
+      (omega only (known.if-len-gt255.is, known.len.ensures.value))
+      (omega only (gaps, known.if-len-count.is)) (sym same ∙ is)
+
+pub mend-mend_torn-returns-clause-found : mend-mend_torn-returns-clause-found-goal {𝓁}
+mend-mend_torn-returns-clause-found known near short is =
+    let word = known.args.word.now in
+    let count = known.args.count in
+    let same : known.fill.result ≡ mend_torn count word = grind only (known.fill.ensures.value,
+      known.deref-4.ensures.value, known.tear_more.ensures.value, known.deref-3.ensures.value,
+      known.locator-polynomial.ensures.value, known.deref-2.ensures.value,
+      known.weighed.ensures.value, known.deref.ensures.value, known.gaps_of-gaps.ensures.value,
+      known.len-3.ensures.value) in
+    same ∙ mend_torn-complete count word near known.weighed.ensures.present short is

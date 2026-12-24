@@ -1,0 +1,95 @@
+//! Bytes that are added to a message, so that damage shows and can be mended.
+
+use crate::field;
+
+ghost { use Rattle.coilmend.specs.Code as twin };
+ghost { from native.List use length };
+
+/// The bytes to append to the message. A code can only promise something if both together are at most 255 bytes.
+pub fn parity(message: &[u8], count: u8) -> Vec<u8>
+    ensures value { result ≡ twin.parity count message.now }
+    ensures size { length result ≡ count }
+    ensures valid { twin.IsCodeword count (message.now ++ result) }
+{
+    remainder(message, &generator(count))
+}
+
+/// Whether the word is a message with its parity, unharmed.
+pub fn is_codeword(word: &[u8], count: u8) -> bool
+    ensures valid { result ≡ true → twin.IsCodeword count word.now }
+    ensures damaged { twin.IsCodeword count word.now → result ≡ true }
+{
+    let mut root = 1;
+    'roots: for _ in 0..count {
+        if value(word, root) != 0 {
+            return false;
+        }
+        root = field::double(root);
+    }
+    true
+}
+
+/// What to divide by for that many bytes, without its first coefficient, which is 1.
+pub fn generator(count: u8) -> Vec<u8>
+    ensures { result ≡ twin.generator count }
+{
+    let mut generator = Vec::new();
+    let mut root = 1;
+    'roots: for _ in 0..count {
+        grow(&mut generator, root);
+        root = field::double(root);
+    }
+    generator
+}
+
+/// What `parity` gives for that generator. It saves time to keep one for many messages.
+pub fn remainder(message: &[u8], generator: &[u8]) -> Vec<u8>
+    ensures { result ≡ twin.remainder generator.now message.now }
+{
+    let mut state = vec![0; generator.len()];
+    for &byte in message {
+        step(&mut state, byte, generator);
+    }
+    state
+}
+
+/// The word's value as a polynomial, whose highest coefficient comes first.
+pub(crate) fn value(word: &[u8], at: u8) -> u8
+    ensures { result ≡ twin.value word.now at }
+{
+    let mut value = 0;
+    for &byte in word {
+        value = field::times(value, at) ^ byte;
+    }
+    value
+}
+
+fn grow(generator: &mut Vec<u8>, root: u8)
+    ensures { generator.new ≡ twin.grow root generator.old }
+{
+    generator.push(0);
+    let mut above = 1;
+    let mut i = 0;
+    while i < generator.len() {
+        let here = generator[i];
+        generator[i] = here ^ field::times(root, above);
+        above = here;
+        i += 1;
+    }
+}
+
+fn step(state: &mut Vec<u8>, byte: u8, generator: &[u8])
+    requires { length state.old ≡ length generator.now }
+    ensures { state.new ≡ twin.step generator.now state.old byte }
+{
+    if state.len() == 0 {
+        return;
+    }
+    let factor = byte ^ state[0];
+    let mut i = 0;
+    while i < state.len() {
+        let below = if i + 1 < state.len() { state[i + 1] } else { 0 };
+        state[i] = below ^ field::times(factor, generator[i]);
+        i += 1;
+    }
+}

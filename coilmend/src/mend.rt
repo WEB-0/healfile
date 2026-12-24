@@ -1,0 +1,214 @@
+//! Mending bytes that are wrong, at places that aren't known, also where other bytes are missing.
+
+use crate::{code, field, gaps};
+
+ghost { use Rattle.coilmend.specs.Mend as twin };
+ghost { from native.List use length };
+
+/// The codeword that differs from this in at most half as many bytes as it has for checking. There is never more than
+/// one.
+///
+/// Gives `None` if there is none, or if the word has more than 255 bytes. The time grows with the cube of `count`.
+pub fn mend(word: &[u8], count: u8) -> Option<Vec<u8>>
+    ensures near { (mended : _) → result ≡ Some mended → twin.IsNear count word.now mended }
+    ensures short { (mended : _) → result ≡ Some mended → length word.now ≤ 255 }
+    ensures found {
+        (near : _) → length word.now ≤ 255 → twin.IsNear count word.now near → result ≡ Some near
+    }
+{
+    if word.len() > 255 {
+        return None;
+    }
+    let polynomial = locator(word, count);
+    gaps::fill(&tear(word, &polynomial), count)
+}
+
+/// The codeword that differs from the bytes that are there in few places, where `None` stands for each missing byte.
+/// Each wrong byte takes two bytes of parity, and each missing one takes one. There is never more than one.
+///
+/// Gives `None` if there is none, or if the word has more than 255 bytes.
+pub fn mend_torn(word: &[Option<u8>], count: u8) -> Option<Vec<u8>>
+    ensures near { (mended : _) → result ≡ Some mended → twin.IsNearTorn count word.now mended }
+    ensures short { (mended : _) → result ≡ Some mended → length word.now ≤ 255 }
+    ensures found {
+        (near : _) → length word.now ≤ 255 → twin.IsNearTorn count word.now near → result ≡ Some near
+    }
+{
+    if word.len() > 255 {
+        return None;
+    }
+    let gaps = gaps::gaps_of(word);
+    if gaps.len() > count as usize {
+        return None;
+    }
+    let polynomial = locator(&weighed(word, &gaps), count - gaps.len() as u8);
+    gaps::fill(&tear_more(word, &polynomial), count)
+}
+
+/// A polynomial that is 0 at each wrong place, with the lowest coefficient first. It isn't 0 itself.
+///
+/// The values at the roots are sums over the wrong bytes only. So each row of them, starting one further than the last,
+/// gives an equation for the coefficients. There is one equation less than there are coefficients.
+fn locator(word: &[u8], count: u8) -> Vec<u8>
+    ensures { result ≡ twin.locator count word.now }
+{
+    let values = values(word, count);
+    let mut row = values.as_slice();
+    let mut vectors = units(count / 2 + 1);
+    'rows: for _ in 0..count / 2 {
+        vectors = cut(row, &vectors);
+        row = match row {
+            [_, rest @ ..] => rest,
+            [] => &[],
+        };
+    }
+    match vectors.as_slice() {
+        [first, ..] => first.to_vec(),
+        [] => Vec::new(),
+    }
+}
+
+/// The word's values at the roots, which are all 0 for a codeword.
+fn values(word: &[u8], count: u8) -> Vec<u8>
+    ensures { result ≡ twin.values count 0 word.now }
+{
+    let mut values = Vec::new();
+    let mut root = 1;
+    'roots: for _ in 0..count {
+        values.push(code::value(word, root));
+        root = field::double(root);
+    }
+    values
+}
+
+/// 1, then 0 and 1, then 0, 0 and 1, and so on.
+fn units(count: u8) -> Vec<Vec<u8>>
+    ensures { result ≡ twin.units count 0 }
+{
+    let mut units = Vec::new();
+    for zeros in 0..count {
+        let mut unit = vec![0; zeros as usize];
+        unit.push(1);
+        units.push(unit);
+    }
+    units
+}
+
+/// Gives up one vector, so that the row times each of the others is 0.
+fn cut(row: &[u8], vectors: &[Vec<u8>]) -> Vec<Vec<u8>>
+    ensures { result ≡ twin.cut row.now vectors.now }
+{
+    let mut kept = Vec::new();
+    let mut left = vectors;
+    'start: while let [vector, rest @ ..] = left {
+        let product = dot(row, vector);
+        if product != 0 {
+            for other in rest {
+                kept.push(combine(product, other, dot(row, other), vector));
+            }
+            return kept;
+        }
+        kept.push(vector.to_vec());
+        left = rest;
+    }
+    kept
+}
+
+fn dot(row: &[u8], vector: &[u8]) -> u8
+    ensures { result ≡ twin.dot row.now vector.now }
+{
+    let mut total = 0;
+    let mut left = row;
+    let mut right = vector;
+    'pairs: while let ([a, row @ ..], [b, vector @ ..]) = (left, right) {
+        total ^= field::times(*a, *b);
+        left = row;
+        right = vector;
+    }
+    total
+}
+
+/// The sum of `a` times one vector and `b` times another, which may be shorter.
+fn combine(a: u8, vector: &[u8], b: u8, shorter: &[u8]) -> Vec<u8>
+    ensures { result ≡ twin.combine a vector.now b shorter.now }
+{
+    let mut sum = Vec::new();
+    let mut left = shorter;
+    for &byte in vector {
+        let mut other = 0;
+        if let [first, rest @ ..] = left {
+            other = *first;
+            left = rest;
+        }
+        sum.push(field::times(a, byte) ^ field::times(b, other));
+    }
+    sum
+}
+
+/// The word without the bytes where the polynomial is 0.
+fn tear(word: &[u8], polynomial: &[u8]) -> Vec<Option<u8>>
+    ensures { result ≡ twin.torn polynomial.now word.now }
+{
+    let mut torn = vec![None; word.len()];
+    let mut place = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        if evaluate(polynomial, place) != 0 {
+            torn[i] = Some(word[i]);
+        }
+        place = field::double(place);
+    }
+    torn
+}
+
+/// Each byte that is there times a factor that is 0 at every gap, and 0 for each gap.
+///
+/// It also says that each byte is below 256, as the proofs of `mend_torn` need that and get no such fact for a slice of
+/// `Option<u8>`.
+fn weighed(word: &[Option<u8>], gaps: &[u8]) -> Vec<u8>
+    ensures { result ≡ twin.weighed gaps.now word.now }
+    ensures present { twin.ArePresent word.now }
+{
+    let mut weighed = vec![0; word.len()];
+    let mut place = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        if let Some(byte) = word[i] {
+            weighed[i] = field::times(gaps::weight(gaps, 0, place), byte);
+        }
+        place = field::double(place);
+    }
+    weighed
+}
+
+/// The word, also without the bytes where the polynomial is 0.
+fn tear_more(word: &[Option<u8>], polynomial: &[u8]) -> Vec<Option<u8>>
+    ensures { result ≡ twin.torn_more polynomial.now word.now }
+{
+    let mut torn = vec![None; word.len()];
+    let mut place = 1;
+    let mut i = word.len();
+    while i > 0 {
+        i -= 1;
+        if evaluate(polynomial, place) != 0 {
+            torn[i] = word[i];
+        }
+        place = field::double(place);
+    }
+    torn
+}
+
+/// The polynomial's value, whose lowest coefficient comes first.
+fn evaluate(polynomial: &[u8], x: u8) -> u8
+    ensures { result ≡ twin.evaluate polynomial.now x }
+{
+    let mut value = 0;
+    let mut i = polynomial.len();
+    while i > 0 {
+        i -= 1;
+        value = polynomial[i] ^ field::times(value, x);
+    }
+    value
+}

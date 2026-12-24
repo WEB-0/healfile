@@ -3,12 +3,12 @@ Copyright 2026 the healfile authors
 
 Licensed under the Apache License, Version 2.0, which is in LICENSE.
 
-math/src/coilmend and healfile/proofs/Distance.antt hold proofs from https://github.com/iluebbe/coilmend at
-commit 359ba97, Copyright 2026 the coilmend authors, under the same license.
-The proofs are unchanged. The lists of modules (specs.antt, crate.antt,
-crate/proofs.antt and coilmend.antt) were written for the new folder layout.
+coilmend is from https://github.com/iluebbe/coilmend at commit 359ba97,
+Copyright 2026 the coilmend authors, under the same license. The copy leaves
+out only the tests: src/tests.rt, the lines about it in src/lib.rt, and a rule
+in BUILD.bazel. healfile/proofs/Distance.antt is its proofs/DistanceLaws.antt.
+ci/toolchain.sh and ci/toolchain.env are adapted from it too.
 
-passthrough is adapted from rattle/examples/zlib of
-https://github.com/anthropics/rattle at commit 3237c1496,
-Copyright 2026 Anthropic PBC, under the same license. ci/toolchain.sh is
-adapted from coilmend.
+The file Guarantee.antt in protect/proofs and in restore/proofs is adapted from
+rattle/examples/zlib of https://github.com/anthropics/rattle at commit
+3237c1496, Copyright 2026 Anthropic PBC, under the same license.

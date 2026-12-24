@@ -23,8 +23,8 @@ pub comes_back : (file stored output : List ℕ) (status : ℕ)
 comes_back file stored output status are fits (inl it) = (it.0, it.2 file are fits)
 comes_back file stored output status are fits (inr it) = absurd (it.2 file are fits)
 
--- So it does if one run of bytes was overwritten by anything, of up to 16 bytes for each word. That is over 6 % of all.
-pub one_run : (file stored : List ℕ) (from_place : ℕ)
+-- One run of overwritten bytes hits each word at most 16 times, if it has at most 16 bytes for each word.
+one_run : (file stored : List ℕ) (from_place : ℕ)
     → IsOneRun 223 32 file stored from_place
     → IsRepairable 223 32 file stored
 one_run file stored from_place run = (run.0, run.1,
@@ -39,6 +39,15 @@ one_run file stored from_place run = (run.0, run.1,
               (λ low. run.2 (place * n + which) (inl (below n which from_place place small low)))
               λ high.
                 run.2 (place * n + which) (inr (above n which from_place 16 place small high))))
+
+-- So `restore` also gives the file back if one run was overwritten by anything. The run may be over 6 % of all.
+pub any_one_run : (file stored output : List ℕ) (status from_place : ℕ)
+    → AreBytes file
+    → IsOneRun 223 32 file stored from_place
+    → Restores status stored output
+    → (status ≡ 0) × (output ≡ file)
+any_one_run file stored output status from_place are run =
+    comes_back file stored output status are (one_run file stored from_place run)
 
 -- Without any damage it does too.
 pub unharmed : (file : List ℕ) → AreBytes file → IsRepairable 223 32 file (protect 223 32 file)

@@ -1,0 +1,7 @@
+# From coilmend, without its tests. NOTICE has the rest.
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "coilmend",
+    deps = ["@rattle//library/std"],
+)
