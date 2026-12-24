@@ -2,17 +2,22 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod Goals {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.coilmend.specs.Code use parity, remainder
 from Rattle.core.specs.Lemmas.Text.Pattern use same_bytes
 from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
 from Rattle.healfile.crate.needs use
     aligned-returns-clause-fits-goal, aligned-returns-clause-found-goal,
     aligned-returns-else-mended-clause-found-goal, aligned-returns-else-unpadded-clause-found-goal,
-    aligned-returns-then-len-n-clause-found-goal, column-places-preserved-goal,
-    differs-returns-clause-no-goal, differs-returns-clause-yes-goal, mended-words-preserved-goal,
+    aligned-returns-then-len-n-clause-found-goal, aligned-weave-requires-goal,
+    column-places-preserved-goal, differs-returns-clause-no-goal, differs-returns-clause-yes-goal,
+    is_almost_empty-loop-byte-preserved-goal, may_end-returns-else-nearest-goal,
+    may_end-returns-goal, may_end-returns-then-last-ne0-goal, may_end-zeros-init-goal,
+    may_end-zeros-preserved-goal, mended-words-preserved-goal,
     moved-returns-goal, moved-returns-then-differs-goal, moved-tries-preserved-3-goal,
-    moved-tries-preserved-goal, nearest-returns-then-is_codeword-clause-found-goal,
+    moved-tries-preserved-goal, nearest-returns-then-is_almost_empty-clause-found-goal,
+    nearest-returns-then-is_almost_empty-clause-near-goal,
+    nearest-returns-then-is_codeword-clause-found-goal,
     nearest-returns-then-is_codeword-clause-near-goal,
     protect-column-word-requires-clause-enough-goal, protect-overflow_mul-result-goal,
     protect-returns-goal, protect-weave-requires-goal, protect-words-init-goal,
@@ -22,6 +27,8 @@ from Rattle.healfile.crate.needs use
     unmoved-returns-then-len-ne0-clause-found-goal, unpadded-returns-then-last-eq1-goal,
     unpadded-returns-then-last-ne0-goal, unpadded-zeros-preserved-goal, weave-bytes-preserved-goal,
     weave-in_bounds-value-goal
+from Rattle.healfile.crate.proofs.EndLaws use
+    counted, empty-near, empty-only, ends-at-first, ends-further, no-end, not-a-word, not-an-end
 from Rattle.healfile.crate.proofs.LoopLaws use
     bytes-of-items, drop-one, drop-other, drop-zero, further, get-of-found, grown-all, in-reach,
     less-to-do, near-itself, next-byte, next-mended, next-word, nothing-yet, one-more, only-itself,
@@ -31,12 +38,13 @@ from Rattle.healfile.crate.proofs.MovedLaws use
     realigned-bytes
 from Rattle.healfile.crate.proofs.ProtectLaws use all-written, body-of, length-resized
 from Rattle.healfile.crate.proofs.RestoreLaws use
-    it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, whole-words
+    it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, parts-are-long, whole-words
 from Rattle.healfile.crate.proofs.SearchLaws use
     all-tried, as-it-is, as-tried, from-tried, none-more, one-more-file, same-again, several
 from Rattle.healfile.specs.Format use IsRepairable, column, realigned, sealed, word
-from Rattle.healfile.specs.Steps use AreMended, unpadded
-from native.List use get_or, length, length-append
+from Rattle.healfile.specs.Steps use AreMended, EndsBefore, others, unpadded
+from native.Bool use eqb
+from native.List use get_or, length, length-append, replicate
 from std.Bool use Bool, false, not, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌
@@ -298,6 +306,81 @@ aligned-returns-clause-found known file are fits =
             known.deref.ensures.value known.weave.ensures.value known.unpadded-content.ensures.value
             file are fits))
 
+pub aligned-weave-requires : aligned-weave-requires-goal {𝓁}
+aligned-weave-requires known =
+    parts-are-long known.args.n
+      (realigned (255 * known.args.n) known.args.front known.args.stored.now) known.in-Some.field-0
+      known.deref.result.now (known.mended-words.ensures.all known.in-Some.field-0 known.in-Some.is)
+      known.deref.ensures.value
+
+-- ---- A look at the end first
+
+pub may_end-zeros-init : may_end-zeros-init-goal {𝓁}
+may_end-zeros-init known =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    (omega,
+      ends-at-first n (realigned (255 * n) front given)
+        (length-realigned (255 * n) front given known.requires.within))
+
+pub may_end-returns-else-nearest : may_end-returns-else-nearest-goal {𝓁}
+may_end-returns-else-nearest known _ =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    not-a-word n known.zeros.back (n - known.back.result) (realigned (255 * n) front given)
+      known.torn_word.result known.nearest-word.result
+      (length-realigned (255 * n) front given known.requires.within)
+      (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+      known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+      known.in-None.is
+
+pub may_end-returns-then-last-ne0 : may_end-returns-then-last-ne0-goal {𝓁}
+may_end-returns-then-last-ne0 known is =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    let last = known.element-value.value in
+    not-an-end n known.zeros.back (n - known.back.result) (realigned (255 * n) front given)
+      known.torn_word.result known.nearest-word.result
+      (length-realigned (255 * n) front given known.requires.within)
+      (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+      known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+      known.in-Some.field-0 last known.in-Some.is
+      (ap (λ word. get_or word 222 0) (sym known.deref-last.ensures.value)
+        ∙ get-of-found known.deref-last.result.now 222 0 last known.element-value.is)
+      known.if-last-ne0.is
+      (λ is-one. let impossible : true ≡ false = ap (λ it. eqb it 1) (sym is-one) ∙ is in absurd cc)
+
+pub may_end-zeros-preserved : may_end-zeros-preserved-goal {𝓁}
+may_end-zeros-preserved known =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    let last = known.element-value.value in
+    let stored = realigned (255 * n) front given in
+    let one-more : suc known.zeros.back ≡ known.back.result = omega only known.back.is in
+    (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0),
+      subst (λ back. EndsBefore back n stored) one-more
+        (ends-further n known.zeros.back (n - known.back.result) stored known.torn_word.result
+          known.nearest-word.result (length-realigned (255 * n) front given known.requires.within)
+          (omega only (known.back.is, known.if-back-n.is, known.zeros.invariant.0))
+          known.torn_word.ensures.value known.nearest-word.ensures.found known.zeros.invariant.1
+          known.in-Some.field-0 last known.in-Some.is
+          (ap (λ word. get_or word 222 0) (sym known.deref-last.ensures.value)
+            ∙ get-of-found known.deref-last.result.now 222 0 last known.element-value.is)
+          known.if-last-ne0.is))
+
+pub may_end-returns : may_end-returns-goal {𝓁}
+may_end-returns known _ =
+    let n = known.args.n in
+    let front = known.args.front in
+    let given = known.args.stored.now in
+    no-end known.zeros.back n (realigned (255 * n) front given)
+      (length-realigned (255 * n) front given known.requires.within) known.zeros-test.is
+      known.zeros.invariant.1
+
 -- ---- The inner functions
 
 pub column-places-preserved : column-places-preserved-goal {𝓁}
@@ -413,20 +496,51 @@ mended-words-preserved known =
           known.in-Some.is known.nearest-word.ensures.near known.nearest-word.ensures.found
           known.words.invariant.1))
 
+pub is_almost_empty-loop-byte-preserved : is_almost_empty-loop-byte-preserved-goal {𝓁}
+is_almost_empty-loop-byte-preserved known =
+    let byte = known.in-Some.field-0.now in
+    let rest = known.borrow-next.new in
+    let first : known.loop-byte.byte-iterator ≡ byte ∷ rest =
+      grind only (known.next.ensures.value, known.in-Some.is) in
+    counted known.args.word.now known.loop-byte.byte-iterator rest byte known.loop-byte.left
+      known.if-byte-ne0.left first known.loop-byte.invariant (
+        elim known.if-byte-ne0.branch [
+          | inl way ↦ inl (way.if-byte-ne0.is, way.if-left-eq0.is, way.left-is ∙ way.left-2.is)
+          | inr way ↦ inr (way.if-byte-ne0.is, way.left-is)
+        ])
+
+pub nearest-returns-then-is_almost_empty-clause-near :
+    nearest-returns-then-is_almost_empty-clause-near-goal {𝓁}
+nearest-returns-then-is_almost_empty-clause-near known =
+    let torn = known.args.torn in
+    empty-near torn known.vec!from_zero.result
+      (known.vec!from_zero.ensures.elements ∙ ap (λ n. replicate n 0) known.vec!len.ensures.value)
+      (subst (λ word. others word * 2 ≤ 32) known.deref.ensures.value
+        (known.is_almost_empty.ensures.value known.if-is_almost_empty.is))
+
+pub nearest-returns-then-is_almost_empty-clause-found :
+    nearest-returns-then-is_almost_empty-clause-found-goal {𝓁}
+nearest-returns-then-is_almost_empty-clause-found known =
+    let torn = known.args.torn in
+    empty-only torn known.vec!from_zero.result
+      (known.vec!from_zero.ensures.elements ∙ ap (λ n. replicate n 0) known.vec!len.ensures.value)
+      (subst (λ word. others word * 2 ≤ 32) known.deref.ensures.value
+        (known.is_almost_empty.ensures.value known.if-is_almost_empty.is))
+
 pub nearest-returns-then-is_codeword-clause-near :
     nearest-returns-then-is_codeword-clause-near-goal {𝓁}
 nearest-returns-then-is_codeword-clause-near known =
     let torn = known.args.torn in
-    near-itself torn known.deref.result.now known.is_codeword.result
-      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+    near-itself torn known.deref-2.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref-2.ensures.value
       known.if-is_codeword.is known.is_codeword.ensures.valid
 
 pub nearest-returns-then-is_codeword-clause-found :
     nearest-returns-then-is_codeword-clause-found-goal {𝓁}
 nearest-returns-then-is_codeword-clause-found known =
     let torn = known.args.torn in
-    only-itself torn known.deref.result.now known.is_codeword.result
-      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+    only-itself torn known.deref-2.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref-2.ensures.value
       known.if-is_codeword.is known.is_codeword.ensures.valid
 
 pub unpadded-returns-then-last-eq1 : unpadded-returns-then-last-eq1-goal {𝓁}
