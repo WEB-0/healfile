@@ -1,4 +1,6 @@
 //! The field of 256 elements that QR codes use. Adding is `^`, and so is taking away.
+//!
+//! This is changed from coilmend: `times` uses tables. `NOTICE` has the rest.
 
 ghost { use Rattle.coilmend.specs.Field as twin };
 

@@ -13,8 +13,9 @@ import heal
 from heal import protect, restore
 
 
-def run(folder, *names):
-    return subprocess.run([sys.executable, heal.__file__, *names], cwd=folder, stderr=subprocess.DEVNULL).returncode
+def run(folder, *names, **options):
+    command = [sys.executable, heal.__file__, *names]
+    return subprocess.run(command, cwd=folder, stderr=subprocess.DEVNULL, **options).returncode
 
 
 # It writes only a new file, and only one that fits.
@@ -28,6 +29,11 @@ with tempfile.TemporaryDirectory() as name:
     (folder / "stored").write_bytes(os.urandom(255 * 23))
     assert run(folder, "restore", "stored", "photo") == 2 and (folder / "photo").read_bytes() == file
     assert run(folder, "restore", "stored", "new") == 2 and not (folder / "new").exists()
+    # It leaves no half file. Files of more than 4 KB fail here, as if the disk were full.
+    if os.name == "posix":
+        import resource
+        limit = lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+        assert run(folder, "protect", "photo", "new", preexec_fn=limit) == 1 and not (folder / "new").exists()
 
 rng = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
 end = time.monotonic() + 20

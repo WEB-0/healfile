@@ -3,7 +3,8 @@
 # The archive also has what it takes to get files back on other computers: heal.py, and the format in words.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-folder=healfile-$(git describe --tags --always) # the tag, or a commit without one
+version=$(git describe --tags --always) # the tag, or a commit without one
+folder=healfile-$version
 
 rm -rf dist
 mkdir -p "dist/$folder/python"
@@ -11,12 +12,29 @@ install -m 755 bazel-bin/protect/protect bazel-bin/restore/restore "dist/$folder
 install -m 755 python/heal.py "dist/$folder/python"
 install -m 644 README.md README.ko.md FORMAT.md LICENSE NOTICE "dist/$folder"
 
-# The programs contain parts of Rattle's library, so its notices come along, and the licenses that they name.
-(
+# The archive has no source code, so the links to it lead to GitHub.
+sed --in-place --regexp-extended \
+  "s#\]\((ci|coilmend|healfile|protect|restore)\b#](https://github.com/WEB-0/healfile/blob/$version/\1#g" \
+  "dist/$folder"/*.md
+
+# Both programs have to run without any other file on the computer.
+for program in protect restore; do
+  kind=$(file --brief "dist/$folder/$program")
+  echo "$program is $kind"
+  [[ $kind == *static* ]]
+done
+
+# They contain parts of Rattle's library, so its notices come along, and the licenses that these name.
+{
+  echo "The programs protect and restore are under the license in the file LICENSE. They contain parts of Rattle's library,"
+  echo "https://github.com/anthropics/rattle, so here are the notices and licenses that come with that library. They are"
+  echo "also about code that isn't in these two programs. Each part begins with its path in Rattle's repository."
+  echo
   cd ../rattle
   find rattle/library rattle/third_party -type f \( -name 'LICENSE*' -o -name 'COPY*' -o -name UNLICENSE -o -name AUTHORS \) |
     LC_ALL=C sort | xargs tail --verbose --lines=+1 NOTICE rattle/NOTICE
-) > "dist/$folder/THIRD_PARTY.txt"
+  cd "$OLDPWD"
+} > "dist/$folder/THIRD_PARTY.txt"
 
 # The same files always make the same archive.
 cd dist

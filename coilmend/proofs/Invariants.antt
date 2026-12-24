@@ -1,3 +1,5 @@
+-- Changed from coilmend: what was only about the old loop of `times` is left out. NOTICE has the rest.
+
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use bit_xor, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌

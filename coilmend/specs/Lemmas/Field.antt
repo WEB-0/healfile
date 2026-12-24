@@ -1,3 +1,5 @@
+-- Changed from coilmend: `all` and `all-holds` are public. NOTICE has the rest.
+
 -- The laws of the field, as far as codes need them. Those about all bytes are found by trying every one.
 
 from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌/◌, ◌<◌

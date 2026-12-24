@@ -10,6 +10,7 @@ A word is 223 bytes of the file and 32 bytes for repair. There are n = (size + 4
 byte p of the output belongs to word p % n. After the file come its CRC-32, a byte 1 and zeros, up to 223 * n bytes.
 The bytes for repair are a Reed-Solomon code over GF(256), polynomial 0x11d, with the roots 2^0 to 2^31.
 """
+import os
 import sys
 import zlib
 
@@ -107,5 +108,8 @@ if __name__ == "__main__":
         with open(sys.argv[2], "rb") as file: data = file.read()
         out = protect(data) if sys.argv[1] == "protect" else restore(data)
         if out is None: print("too much damage, or not a protected file", file=sys.stderr); sys.exit(2)
-        with open(sys.argv[3], "xb") as file: file.write(out)                 # x: only if there is no such file
+        file = open(sys.argv[3], "xb")                                        # x: only if there is no such file
+        try:
+            with file: file.write(out)
+        except BaseException: os.remove(sys.argv[3]); raise                   # no half file, as from a full disk
     except OSError as error: sys.exit(str(error))

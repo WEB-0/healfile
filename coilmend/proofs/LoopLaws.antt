@@ -1,3 +1,5 @@
+-- Changed from coilmend: what was only about the old loop of `times` is left out. NOTICE has the rest.
+
 -- What one round of each loop does. The invariants in `Invariants` rest on it.
 
 from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
