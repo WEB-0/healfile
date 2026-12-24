@@ -1,5 +1,5 @@
--- Two quick looks that spare `restore` most of its work: a word with few bytes that aren't 0 is near a word of zeros, and
--- the last words show whether the file can end as it has to.
+-- Quick looks that spare `restore` most of its work: a word with few bytes that aren't 0 is near a word of zeros, one word
+-- without a valid one nearby is enough to give up, and the last words show whether the file can end as it has to.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.specs.Bytes use AreBytes
@@ -14,7 +14,7 @@ from Rattle.healfile.crate.proofs.FormatLaws use
 from Rattle.healfile.crate.proofs.MovedLaws use get-zeros
 from Rattle.healfile.crate.proofs.RestoreLaws use near-words, right-length
 from Rattle.healfile.specs.Format use IsRepairable, column, padded, sealed, word, words
-from Rattle.healfile.specs.Steps use EndsBefore, others
+from Rattle.healfile.specs.Steps use EndsBefore, IsLost, others
 from native.List use get_or, get_or-append_right, length, length-replicate, replicate
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
@@ -80,6 +80,23 @@ mod _ (torn zeros : List ℕ) (are-zeros : zeros ≡ replicate (length torn) 0)
         are-zeros
         ∙ distance 32 word near it.0 is-near.0 (it.1 ∙ sym is-near.1) (omega (it.1, short)) it.3
             is-near.3 (omega (triangle torn word near it.1 is-near.1, it.2, is-near.2)))
+
+-- ---- A look at one word
+
+pub lost-there : (n which : ℕ) (stored torn : List ℕ) (it : Option (List ℕ))
+    → which < n
+    → torn ≡ column 255 n stored which
+    → ((near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → it ≡ some near)
+    → it ≡ none
+    → IsLost n stored
+lost-there n which stored torn it small is-torn found is =
+    let short : length torn ≤ 255 =
+      omega (ap length is-torn, length-table 255 λ place. get_or stored (place * n + which) 0) in
+    (which, small,
+      λ near is-near.
+        let impossible : none ≡ some near =
+          sym is ∙ found near short (subst (λ from. IsNear 32 from near) (sym is-torn) is-near) in
+        absurd cc)
 
 -- ---- The end of the file
 

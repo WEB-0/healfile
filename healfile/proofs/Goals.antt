@@ -11,7 +11,8 @@ from Rattle.healfile.crate.needs use
     aligned-returns-else-mended-clause-found-goal, aligned-returns-else-unpadded-clause-found-goal,
     aligned-returns-then-len-n-clause-found-goal, aligned-weave-requires-goal,
     column-places-preserved-goal, differs-returns-clause-no-goal, differs-returns-clause-yes-goal,
-    is_almost_empty-loop-byte-preserved-goal, may_end-returns-else-nearest-goal,
+    is_almost_empty-loop-byte-preserved-goal, is_lost-returns-else-nearest-goal,
+    may_end-returns-else-nearest-goal,
     may_end-returns-goal, may_end-returns-then-last-ne0-goal, may_end-zeros-init-goal,
     may_end-zeros-preserved-goal, mended-words-preserved-goal,
     moved-returns-goal, moved-returns-then-differs-goal, moved-tries-preserved-3-goal,
@@ -28,7 +29,8 @@ from Rattle.healfile.crate.needs use
     unpadded-returns-then-last-ne0-goal, unpadded-zeros-preserved-goal, weave-bytes-preserved-goal,
     weave-in_bounds-value-goal
 from Rattle.healfile.crate.proofs.EndLaws use
-    counted, empty-near, empty-only, ends-at-first, ends-further, no-end, not-a-word, not-an-end
+    counted, empty-near, empty-only, ends-at-first, ends-further, lost-there, no-end, not-a-word,
+    not-an-end
 from Rattle.healfile.crate.proofs.LoopLaws use
     bytes-of-items, drop-one, drop-other, drop-zero, further, get-of-found, grown-all, in-reach,
     less-to-do, near-itself, next-byte, next-mended, next-word, nothing-yet, one-more, only-itself,
@@ -495,6 +497,13 @@ mended-words-preserved known =
           (known.torn_word-torn.ensures.value ∙ ap (column 255 n stored) known.len-2.ensures.value)
           known.in-Some.is known.nearest-word.ensures.near known.nearest-word.ensures.found
           known.words.invariant.1))
+
+pub is_lost-returns-else-nearest : is_lost-returns-else-nearest-goal {𝓁}
+is_lost-returns-else-nearest known _ =
+    let n = known.args.n in
+    lost-there n known.looks.which (realigned (255 * n) known.args.front known.args.stored.now)
+      known.torn_word.result known.nearest.result known.looks-test.is
+      known.torn_word.ensures.value known.nearest.ensures.found known.in-None.is
 
 pub is_almost_empty-loop-byte-preserved : is_almost_empty-loop-byte-preserved-goal {𝓁}
 is_almost_empty-loop-byte-preserved known =
