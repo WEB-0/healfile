@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.healfile.specs.Format use crc_from, realigned, table, word
-from Rattle.healfile.specs.Steps use AreMended, IsFound
+from Rattle.healfile.specs.Steps use AreMended, EndsBefore, IsFound, others
 use Rattle.healfile.specs.Steps as steps
 use Rattle.healfile.crate.given {𝓁} as given
 from native.List use get_or, length
@@ -58,6 +58,19 @@ abbrev pub moved : given.moved-given
 moved = record {
   tries = λ now. IsFound (length now.stored.now / 263 * 18) now.next now.stored.now now.found;
   tries-measure = λ now. now.end - now.next;
+}
+
+abbrev pub may_end : given.may_end-given
+may_end = record {
+  zeros = λ now.
+      (now.back ≤ now.n) × EndsBefore now.back now.n (realigned (255 * now.n) now.front now.stored.now);
+  zeros-measure = λ now. 223 - now.back;
+}
+
+abbrev pub is_almost_empty : given.is_almost_empty-given
+is_almost_empty = record {
+  loop-byte = λ now.
+      (now.left ≤ 16) × (others now.word.now + now.left ≡ 16 + others now.byte-iterator);
 }
 
 abbrev pub unpadded : given.unpadded-given

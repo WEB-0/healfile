@@ -1,0 +1,152 @@
+-- Two quick looks that spare `restore` most of its work: a word with few bytes that aren't 0 is near a word of zeros, and
+-- the last words show whether the file can end as it has to.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.coilmend.specs.Bytes use AreBytes
+from Rattle.coilmend.specs.Code use IsCodeword, value
+from Rattle.coilmend.specs.Field use power
+from Rattle.coilmend.specs.Lemmas.Code use zeros-bytes
+from Rattle.coilmend.specs.Lemmas.Field use power-small, zero-times
+from Rattle.coilmend.specs.Mend use IsNear, differences
+from Rattle.healfile.crate.proofs.Distance use distance
+from Rattle.healfile.crate.proofs.FormatLaws use either, get-append, height-fits, length-padded, length-table, word-at, place-of, which-of
+from Rattle.healfile.crate.proofs.MovedLaws use get-zeros
+from Rattle.healfile.crate.proofs.RestoreLaws use near-words, right-length
+from Rattle.healfile.specs.Format use IsRepairable, column, padded, sealed, word, words
+from Rattle.healfile.specs.Steps use EndsBefore, others
+from native.List use get_or, get_or-append_right, length, length-replicate, replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Words that are almost empty
+
+pub others-zero : (rest : List ℕ) → others (0 ∷ rest) ≡ others rest
+unfolding replicate
+others-zero rest = omega
+
+pub others-more : (byte : ℕ) (rest : List ℕ) → byte ≢ 0 → others (byte ∷ rest) ≡ suc (others rest)
+unfolding replicate
+others-more zero rest not-zero = absurd (not-zero refl)
+others-more (suc byte) rest not-zero = grind
+
+zeros-value : (n x : ℕ) → x < 256 → value (replicate n 0) x ≡ 0
+unfolding replicate
+zeros-value zero x small = refl
+zeros-value (suc n) x small = grind (zero-times x small, zeros-value n x small)
+
+triangle : (a b c : List ℕ)
+    → length b ≡ length a
+    → length c ≡ length a
+    → differences b c ≤ differences a b + differences a c
+triangle [] [] c _ _ = omega
+triangle [] (_ ∷ _) c same _ = absurd omega
+triangle (x ∷ a) [] c same _ = absurd omega
+triangle (x ∷ a) (y ∷ b) [] _ same = absurd omega
+triangle (x ∷ a) (y ∷ b) (z ∷ c) same-b same-c = grind (triangle a b c omega omega)
+
+-- With at most 16 bytes that aren't 0, a word of zeros is the valid one nearby.
+mod _ (torn zeros : List ℕ) (are-zeros : zeros ≡ replicate (length torn) 0) (few : others torn * 2 ≤ 32) where
+  near-zeros : IsNear 32 torn (replicate (length torn) 0)
+  near-zeros =
+      (zeros-bytes (length torn), length-replicate {A = ℕ} (length torn) 0, few,
+        λ i small. zeros-value (length torn) (power i) (power-small i))
+
+  pub empty-near : (word : List ℕ) → some zeros ≡ some word → IsNear 32 torn word
+  empty-near word is = subst (IsNear 32 torn) (sym are-zeros ∙ some-injective zeros word is) near-zeros
+
+  pub empty-only : (near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → some zeros ≡ some near
+  empty-only near short is-near =
+      let it = near-zeros in
+      let word = replicate (length torn) 0 in
+      ap some (
+        are-zeros
+        ∙ distance 32 word near it.0 is-near.0 (it.1 ∙ sym is-near.1) (omega (it.1, short)) it.3 is-near.3
+            (omega (triangle torn word near it.1 is-near.1, it.2, is-near.2)))
+
+-- ---- The end of the file
+
+-- The last bytes of the padded file: a 1 behind the checksum, and then zeros.
+AtEnd : (file : List ℕ) (i : ℕ) → Type 0
+AtEnd file i =
+    ((i ≡ length (sealed file)) × (get_or (padded 223 file) i 0 ≡ 1))
+    ⊎ ((length (sealed file) < i) × (get_or (padded 223 file) i 0 ≡ 0))
+
+one-then-zeros : (file : List ℕ) (i count k : ℕ)
+    → get_or (padded 223 file) i 0 ≡ get_or (1 ∷ replicate count 0) k 0
+    → i ≡ length (sealed file) + k
+    → AtEnd file i
+unfolding AtEnd
+one-then-zeros file i count zero same is = inl (omega is, same)
+one-then-zeros file i count (suc k) same is = inr (omega is, same ∙ get-zeros count k)
+
+ending : (file : List ℕ) (i : ℕ) → length (sealed file) ≤ i → AtEnd file i
+ending file i behind =
+    let count = 223 * words 223 file - length (sealed file) - 1 in
+    one-then-zeros file i count (i - length (sealed file))
+      (get_or-append_right (sealed file) (1 ∷ replicate count 0) 0 i behind) omega
+
+pub ends-at-first : (n : ℕ) (stored : List ℕ) → length stored ≡ 255 * n → EndsBefore 0 n stored
+ends-at-first n stored long file are fits =
+    omega (height-fits 223 file omega, right-length file stored fits, long)
+
+pub no-end : (back n : ℕ) (stored : List ℕ)
+    → length stored ≡ 255 * n
+    → 223 ≤ back
+    → EndsBefore back n stored
+    → (file : List ℕ) → AreBytes file
+    → ¬ IsRepairable 223 32 file stored
+no-end back n stored long all so-far file are fits =
+    absurd (omega (so-far file are fits, right-length file stored fits, long, all))
+
+-- The word at `which` is the one that stands `back` places before the end of the padded file. `it` is what mending it gives.
+mod _ (n back which : ℕ) (stored torn : List ℕ) (it : Option (List ℕ)) (long : length stored ≡ 255 * n)
+    (is-which : which + suc back ≡ n) (is-torn : torn ≡ column 255 n stored which)
+    (found : (near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → it ≡ some near)
+    (so-far : EndsBefore back n stored) where
+  mod _ (file : List ℕ) (are : AreBytes file) (fits : IsRepairable 223 32 file stored) where
+    is-word : it ≡ some (word 223 32 n (padded 223 file) which)
+    is-word =
+        let same : words 223 file ≡ n = omega (right-length file stored fits, long) in
+        let part = word 223 32 n (padded 223 file) which in
+        found part
+          (omega (ap length is-torn, length-table 255 λ place. get_or stored (place * n + which) 0))
+          (subst (λ from. IsNear 32 from part) (sym is-torn)
+            (subst (λ m. IsNear 32 (column 255 m stored which) (word 223 32 m (padded 223 file) which)) same
+              (near-words file stored which are fits (omega (same, is-which)))))
+
+    last-is : (part : List ℕ) (last : ℕ)
+        → it ≡ some part
+        → get_or part 222 0 ≡ last
+        → last ≡ get_or (padded 223 file) (222 * n + which) 0
+    last-is part last is-part is-last =
+        let small : which < n = omega is-which in
+        sym is-last
+        ∙ ap (λ p. get_or p 222 0) (some-injective part (word 223 32 n (padded 223 file) which) (sym is-part ∙ is-word))
+        ∙ ap (λ p. get_or (word 223 32 n (padded 223 file) which) p 0) (sym (place-of n 222 which small))
+        ∙ ap (λ w. get_or (word 223 32 n (padded 223 file) w) ((222 * n + which) / n) 0) (sym (which-of n 222 which small))
+        ∙ word-at 223 32 n (padded 223 file) (222 * n + which) (omega small) (omega small)
+
+    behind : length (sealed file) ≤ 222 * n + which
+    behind = omega (so-far file are fits, is-which)
+
+  -- No valid word is near this one.
+  pub not-a-word : it ≡ none → (file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored
+  not-a-word is file are fits =
+      let impossible : none ≡ some (word 223 32 n (padded 223 file) which) = sym is ∙ is-word file are fits in absurd cc
+
+  mod _ (part : List ℕ) (last : ℕ) (is-part : it ≡ some part) (is-last : get_or part 222 0 ≡ last) where
+    pub not-an-end : last ≢ 0 → last ≢ 1 → (file : List ℕ) → AreBytes file → ¬ IsRepairable 223 32 file stored
+    unfolding AtEnd
+    not-an-end not-zero not-one file are fits =
+        let is = last-is file are fits part last is-part is-last in
+        either (λ it. not-one (is ∙ it.1)) (λ it. not-zero (is ∙ it.1))
+          (ending file (222 * n + which) (behind file are fits))
+
+    pub ends-further : last ≡ 0 → EndsBefore (suc back) n stored
+    unfolding AtEnd
+    ends-further is-zero file are fits =
+        let is = last-is file are fits part last is-part is-last in
+        either (λ it. absurd (omega only (sym is-zero ∙ is ∙ it.1))) (λ it. omega (it.0, is-which))
+          (ending file (222 * n + which) (behind file are fits))

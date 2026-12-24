@@ -20,7 +20,7 @@ from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- If a file fits, then its words are the valid ones near the columns.
 
-right-length :
+pub right-length :
     (file stored : List ℕ) → IsRepairable 223 32 file stored → length stored ≡ 255 * words 223 file
 right-length file stored fits =
     fits.1
@@ -28,7 +28,7 @@ right-length file stored fits =
       get_or (word 223 32 (words 223 file) (padded 223 file) (at % words 223 file))
         (at / words 223 file) 0
 
-near-words : (file stored : List ℕ) (which : ℕ)
+pub near-words : (file stored : List ℕ) (which : ℕ)
     → AreBytes file
     → IsRepairable 223 32 file stored
     → which < words 223 file

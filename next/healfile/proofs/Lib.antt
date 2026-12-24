@@ -3,6 +3,7 @@ mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub mod ChecksumGoals
 mod ChecksumLaws
 mod Distance
+mod EndLaws
 mod Example
 mod FormatLaws
 pub mod Goals

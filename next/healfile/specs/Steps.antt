@@ -1,11 +1,11 @@
 -- What the inner functions give. A reader can skip this, since no contract of a public function needs it.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.specs.Bytes use AreBytes
-from Rattle.coilmend.specs.Mend use IsNear
-from Rattle.healfile.specs.Format use Fits, IsRepairable, column, realigned, table
+from Rattle.coilmend.specs.Mend use IsNear, differences
+from Rattle.healfile.specs.Format use Fits, IsRepairable, column, realigned, sealed, table
 from native.Bool use eqb
-from native.List use get_or, length
+from native.List use get_or, length, replicate
 from std.Bool use cond
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
@@ -75,3 +75,19 @@ IsFound first t stored found =
         → AreBytes file
         → IsRepairable 223 32 file (tried before stored)
         → found ≡ some file)
+
+-- ---- Words that are almost empty
+
+-- How many bytes aren't 0.
+abbrev pub others : List ℕ → ℕ
+others word = differences word (replicate (length word) 0)
+
+-- ---- The end of the file
+
+-- A file that fits has its 1 further in front than the last `back` places, which are 0.
+abbrev pub EndsBefore : (back n : ℕ) (stored : List ℕ) → Type 0
+EndsBefore back n stored =
+    (file : List ℕ)
+    → AreBytes file
+    → IsRepairable 223 32 file stored
+    → length (sealed file) + back < 223 * n

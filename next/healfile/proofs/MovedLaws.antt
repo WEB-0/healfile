@@ -38,7 +38,7 @@ get-third a b c i k is =
     get_or-append_right (a ++ b) c 0 i (omega (is, length-append a b))
     ∙ ap (λ j. get_or c j 0) (omega (is, length-append a b))
 
-get-zeros : (n i : ℕ) → get_or {A = ℕ} (replicate n 0) i 0 ≡ 0
+pub get-zeros : (n i : ℕ) → get_or {A = ℕ} (replicate n 0) i 0 ≡ 0
 unfolding replicate
 get-zeros zero i = refl
 get-zeros (suc n) zero = refl
