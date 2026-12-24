@@ -146,10 +146,11 @@ async function dragging () {
     await check(page, earth)
   }
   const share = await value('amount') / 100, stretch = async () => await value('place') / 100 * (1 - share)
-  for (const [from, to] of [[.26, .7], [.7, 0], [0, .4], [.4, 1]]) { // The stretch moves as far as the mouse.
+  for (const [from, to] of [[.26, .7], [.7, 0], [.01, .4], [.4, 1]]) { // The stretch moves as far as the mouse.
     const place = Math.min(1 - share, Math.max(0, await stretch() + to - from))
     await drag(page, '#bar', from, to)
-    assert(Math.abs(await stretch() - place) < .01)
+    const begins = await stretch()
+    assert(Math.abs(begins - place) < .01, `the stretch begins at ${begins} instead of ${place}`)
     await check(page, earth)
   }
   // More than three flashes in a second can cause seizures, and one is two changes.
