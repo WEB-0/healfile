@@ -1,4 +1,4 @@
-//! Writes the file from standard input to standard output, and after it the bytes that repair it.
+//! Writes the file from standard input to standard output, and after it its checksum and the bytes that repair it.
 //! It exits with 0, or with 1 if a read or a write fails. It may abort when memory runs out.
 
 #![never_panics]

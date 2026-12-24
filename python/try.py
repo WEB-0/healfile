@@ -33,7 +33,7 @@ rng = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
 end = time.monotonic() + 20
 files = refused = 0
 while time.monotonic() < end:
-    file = os.urandom(rng.choice([0, 1, 222, 223, 224, rng.randrange(3000)]))
+    file = os.urandom(rng.choice([0, 1, 218, 219, 441, 442, rng.randrange(3000)]))
     stored = protect(file)
     n = len(stored) // 255
     assert stored[: len(file)] == file and restore(stored) == file

@@ -19,7 +19,7 @@ abbrev pub AreLong : (len : ℕ) → List (List ℕ) → Type 0
 AreLong len parts =
     (at : ℕ) → at < len → at / length parts < length (get_or parts (at % length parts) [])
 
--- Seen from the end: only zeros so far, the file before the 1, or neither.
+-- Seen from the end: only zeros so far, what stands before the 1, or neither.
 pub data Seen : Type 0 where
   only_zeros : Seen
   ended : List ℕ → Seen
@@ -39,7 +39,7 @@ if_ended (ended file) = some file
 if_ended only_zeros = none
 if_ended neither = none
 
--- The file, without the zeros at the end and the 1 before them.
+-- The file with its checksum, without the zeros at the end and the 1 before them.
 abbrev pub unpadded : List ℕ → Option (List ℕ)
 unpadded body = if_ended (seen body)
 

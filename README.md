@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it says so. The chance that it gives you a wrong file instead is [about 1 in 4 billion](#limits).
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [at most about 1 in 4 billion](#limits), unless an older version is mixed in.
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -30,13 +30,15 @@ bazel-bin/restore/restore < photo.heal > photo-again.jpg
 
 **Never write over the original.** The shell empties the file behind `>` before `restore` even starts. If too much is damaged then, you lose the original as well. The Python version never writes over a file that exists.
 
-With a file of 20 MB on GitHub's machines, `protect` took 1 second, and `restore` 2.3. It took 14.5 with 6 % overwritten.
+With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten it takes about 16.
+
+These programs print no message, only a status. `echo $?` shows it right after the command.
 
 | Status | Means |
 |---|---|
 | 0 | It worked. |
 | 1 | A read or a write failed. |
-| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. It has written nothing. |
+| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. It has written nothing, so the new file is empty. |
 
 ## What is proved
 
@@ -77,8 +79,9 @@ You don't have to read the proofs, since every build checks them. To know what t
 - It does not help when the whole disk is gone. A second copy on another disk does.
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times that is right by chance too. Then you get the wrong file, with status 0.
-- The checksum doesn't show that someone changed the file on purpose. A hash of the original does, if you keep it somewhere else and compare.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times that is right by chance too. Then you get the wrong file, with status 0. This number is calculated, not proved.
+- If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
+- The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows both, if you keep it somewhere else and compare.
 - The whole file has to fit into memory a few times over.
 
 ## Plan

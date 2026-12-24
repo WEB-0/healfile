@@ -1,4 +1,5 @@
-//! CRC-32, the checksum in zip files. A wrong file has the right one only by chance, about once in 4 billion times.
+//! CRC-32, the checksum in zip files.
+//! If a wrong file comes out by chance, its checksum is right only about once in 4 billion times.
 
 ghost { use Rattle.healfile.specs.Format as format };
 

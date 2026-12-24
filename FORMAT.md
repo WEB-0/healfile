@@ -1,6 +1,6 @@
 # The healfile format
 
-This is a draft. It can still change until the first release. The checksum is new since 24 December 2026, and files from before are refused.
+This is a draft. It can still change until the first release. The checksum is new since 24 December 2026. Files that were protected before have to be protected again.
 
 ## Writing
 
@@ -14,7 +14,7 @@ The bytes for repair are a Reed-Solomon code over the field with 256 elements:
 
 - Two bytes are added with exclusive or, and subtracting is the same. They are multiplied as polynomials modulo `x^8 + x^4 + x^3 + x^2 + 1` (0x11d). Below, `2^i` is a power in this field.
 - A word is a polynomial whose highest coefficient is the byte at place 0.
-- The generator is the product of `x - 2^i` for `i` from 0 to 31. The bytes for repair are the remainder of the first 223 bytes, times `x^32`, divided by the generator. So a whole word is 0 at `2^0` to `2^31`.
+- The generator is the product of `x - 2^i` for `i` from 0 to 31. The bytes for repair are the remainder of the first 223 bytes, times `x^32`, divided by the generator. So a whole word is 0 at `2^0` to `2^31`. Any 255 bytes for which that holds are a valid word.
 
 ## Reading
 
@@ -22,13 +22,15 @@ The bytes for repair are a Reed-Solomon code over the field with 256 elements:
 2. For each word, find the valid word that differs from it in at most 16 places. There is never more than one. If a word has none, refuse.
 3. Put the first 223 places of the mended words back in order, and remove the zeros at the end. Refuse if no byte is left, or if the last one is not 1. Remove that 1.
 4. Refuse if `n` is not what step 2 of writing gives for the length of the result.
-5. Refuse if the last 4 bytes are not the checksum of the bytes before them. Otherwise those before are the file.
+5. Refuse if fewer than 4 bytes are left, or if the last 4 are not the checksum of the bytes before them. Otherwise those before are the file.
 
 One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is written over it, reading gives the original.
 
 This doesn't hold for bytes that are lost or added, since all the bytes behind them move.
 
-If a word has more than 16 wrong bytes, step 2 almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: that of a wrong file is right only by chance, about once in 4 billion times. It can't show that someone changed the file on purpose. A hash of the original can.
+If a word has more than 16 wrong bytes, step 2 almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times.
+
+It can't help if at most 16 bytes of each word differ from another protected file of the same length. That can happen when a new version was only partly written over an older one. Then the older one is the file that fits, and its checksum is right. The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows both.
 
 ## Test values
 

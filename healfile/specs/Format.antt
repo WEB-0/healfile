@@ -1,5 +1,6 @@
 -- The format of a protected file, and what it promises. FORMAT.md says the same in words.
--- A word is `size` bytes of the file and `checks` bytes for repair. The words lie side by side, one byte of each in turn.
+-- A word is `size` bytes of the file with its checksum and padding, and `checks` bytes for repair.
+-- The words lie side by side, one byte of each in turn.
 
 from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.specs.Bytes use AreBytes
@@ -79,7 +80,8 @@ IsRepairable size checks file stored =
             * 2
           ≤ checks)
 
--- One run of bytes from `from` on is overwritten by anything. The rest is as it was written.
+-- One run of bytes from `from_place` on, up to `checks / 2` for each word, is overwritten by anything.
+-- The rest is as it was written.
 abbrev pub IsOneRun : (size checks : ℕ) (file stored : List ℕ) (from_place : ℕ) → Type 0
 IsOneRun size checks file stored from_place =
     AreBytes stored

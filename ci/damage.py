@@ -56,6 +56,7 @@ def main():
 
     files = [rng.randbytes(size) for size in (0, 1, 218, 219, 220, 441, 442, 5000, 60000)]
     files += [bytes(700), b"\1" * 223, bytes(222) + b"\1", (ROOT / "LICENSE").read_bytes()]
+    files += [b"g"]  # its checksum ends with a 1
     healed = refused = 0
     for file in files:
         stored = heal.protect(file)
@@ -74,17 +75,26 @@ def main():
 
     # Every word is valid, and still `protect` never writes this.
     sealed = heal.sealed(b"hello")
-    for content, n in (
+    contents = [
         (sealed + b"\2", 1),  # a 2 at the end
+        (sealed + b"\1\2", 1),  # a 2 behind the 1
         (b"", 1),  # only zeros
         (sealed + b"\1", 2),  # too many words
-        (b"jello" + sealed[5:] + b"\1", 1),  # the checksum of another file
-        (b"hello\1", 1),  # none, as before there was one
-        (b"\0\0\0\1", 1),  # too few bytes for one
-    ):
-        body = content + bytes(223 * n - len(content))
-        assert run(restore, heal.with_repair(body, n)) == (2, b""), "no protected file"
+        (b"hello\1", 1),  # no checksum
+        (b"\1", 1),  # nothing before the 1
+        (b"\0\0\0\1", 1),  # too few bytes for a checksum
+    ]
+    for bit in range(32):  # one wrong bit in the checksum
+        wrong = int.from_bytes(sealed[5:], "little") ^ 1 << bit
+        contents.append((b"hello" + wrong.to_bytes(4, "little") + b"\1", 1))
+    for content, n in contents:
+        stored = heal.with_repair(content + bytes(223 * n - len(content)), n)
+        assert run(restore, stored) == (2, b"") and heal.restore(stored) is None, "no protected file"
     assert run(restore, b"") == (2, b""), "nothing at all"
+
+    # A word that isn't valid, but is 0 at 31 of the 32 roots.
+    stored = heal.with_repair(sealed + b"\1" + bytes(213) + b"\5", 1, 31)
+    assert run(restore, stored) == (2, b"") and heal.restore(stored) is None, "not quite a valid word"
 
     # `hello` and `jello` differ in 37 places once they are protected. With only 16 of these left, the bytes are the
     # other file with little damage.
@@ -124,6 +134,7 @@ def main():
     start = time.monotonic()
     status, stored = run(protect, file)
     times = [time.monotonic() - start]
+    assert (status, stored) == (0, heal.protect(file)), "a larger file"
     for damaged in (stored, overwrite(rng, stored, len(stored) // 255 * 16)):
         start = time.monotonic()
         assert run(restore, damaged) == (0, file), "a larger file"
