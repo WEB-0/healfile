@@ -4,41 +4,71 @@
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
-The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). Their promise doesn't rest on tests. It is proved for every file and all damage, down to the bytes of the executables.
+The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). That you get every byte back within this limit doesn't rest on tests. It is proved for every file, down to the bytes of the executables.
 
-> **Early work.** The format can still change, and Rattle itself is a research preview without a security audit. Always keep the original somewhere else too.
+> **Early work.** A later release can have another format, and Rattle itself is a research preview without a security audit. Always keep the original somewhere else too.
 
 ## Try it
 
-This version in Python 3 runs anywhere and has the same format. It isn't proved, but tested against the proved programs.
-
 ```sh
-git clone https://github.com/WEB-0/healfile.git
-cd healfile
-python3 python/heal.py protect photo.jpg photo.heal
-python3 python/heal.py restore photo.heal photo-again.jpg
+curl -LO https://github.com/WEB-0/healfile/releases/download/v0.1.0/healfile-v0.1.0-x86_64-linux.tar.gz
+tar xzf healfile-v0.1.0-x86_64-linux.tar.gz
 ```
 
-The proved programs run on Linux on an x86-64 processor with AVX2. There is no download yet. Building them takes 16 GB of memory, and about a quarter of an hour the first time.
+On Linux, with an x86-64 processor that has AVX2, use the proved programs. They need nothing else to run.
 
 ```sh
-ci/toolchain.sh                   # puts Rattle next to this folder
-bazel build //protect //restore   # checks every proof
-bazel-bin/protect/protect < photo.jpg > photo.heal
-bazel-bin/restore/restore < photo.heal > photo-again.jpg
+healfile-v0.1.0/protect < photo.jpg > photo.heal
+healfile-v0.1.0/restore < photo.heal > photo-again.jpg
 ```
 
-**Never write over the original.** The shell empties the file behind `>` before `restore` even starts. If too much is damaged then, you lose the original as well. The Python version never writes over a file that exists.
+**Behind `>`, always give a new name.** The shell empties that file before the program even starts. With the same name on both sides, all of the file is lost, and `protect` still ends with status 0. If you write over the original, and `restore` then finds too much damage, the original is lost as well.
 
-With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten it takes about 16.
-
-These programs print no message, only a status. `echo $?` shows it right after the command.
+The programs take no file names themselves, so without `<` they wait for input. They print no message, only a status. `echo $?` shows it right after the command. A message like `No such file or directory` comes from the shell. It means that the program didn't even start.
 
 | Status | Means |
 |---|---|
 | 0 | It worked. |
-| 1 | A read or a write failed. |
-| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. It has written nothing, so the new file is empty. |
+| 1 | A read or a write failed, for example because the disk is full. The new file isn't complete, so delete it. |
+| 2 | `restore` found no file that fits: there is too much damage, or this never was a protected file. The new file is empty. |
+| any other | The program couldn't run, or it was stopped, for example because memory ran out. Delete the new file. |
+
+If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. It has to be as long as the file:
+
+```sh
+ddrescue --extend-outfile=$(stat -c %s photo.heal) photo.heal copy.heal copy.map
+```
+
+With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten it takes about 16.
+
+On other computers, use `heal.py`. It needs only Python 3, and has the same format. It isn't proved, but tested against the proved programs. On Windows, write `curl.exe` for `curl`, and `py` for `python3`.
+
+```sh
+python3 healfile-v0.1.0/python/heal.py protect photo.jpg photo.heal
+python3 healfile-v0.1.0/python/heal.py restore photo.heal photo-again.jpg
+```
+
+`heal.py` never writes over a file that exists, but ends with an error. It is slow if there is much damage: 20 MB with 6 % overwritten take a minute or two.
+
+**Keep the archive too, in two places.** It has everything you need to get your files back, even if a later release has another format. But nothing repairs the archive itself.
+
+### Check the download, or build it yourself
+
+For each release, GitHub checks every proof from nothing, builds the archive, and signs it. [GitHub's command line](https://cli.github.com) can check that signature, once you have logged in with `gh auth login`:
+
+```sh
+gh attestation verify healfile-v0.1.0-x86_64-linux.tar.gz --repo WEB-0/healfile
+```
+
+Building takes 16 GB of memory, and about a quarter of an hour the first time. The programs are then `bazel-bin/protect/protect` and `bazel-bin/restore/restore`.
+
+```sh
+git clone https://github.com/WEB-0/healfile.git
+cd healfile
+ci/toolchain.sh                        # puts Rattle next to this folder, and bazel if you have none
+export PATH=$PATH:$PWD/../rattle/bin
+bazel build //protect //restore        # checks every proof
+```
 
 ## What is proved
 
@@ -71,7 +101,7 @@ You don't have to read the proofs, since every build checks them. To know what t
 
 - Rattle's proof checker, and its model of the processor and of Linux. [Its authors list what can go wrong](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 - The compiler that checks and builds all this. There is no official download, so [this one](ci/toolchain.env) comes from the authors of coilmend, and its hash is checked. A [second check](ci/format.sh) of the theorems does without it.
-- Bazel and GitHub's machines, which run all this.
+- Bazel and GitHub's machines, which run all this. The download comes from there too.
 
 ## Limits
 
@@ -79,17 +109,10 @@ You don't have to read the proofs, since every build checks them. To know what t
 - It does not help when the whole disk is gone. A second copy on another disk does.
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, the loss of a whole block of 4 KB is not covered.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times that is right by chance too. Then you get the wrong file, with status 0. This number is calculated, not proved.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. This number is calculated, not proved.
 - If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
-- The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows both, if you keep it somewhere else and compare.
+- The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.
-
-## Plan
-
-- [x] The format and its promise, proved
-- [x] `protect` and `restore` for files of every size, proved down to the bytes of the executables
-- [x] A checksum in the format, so that `restore` notices by itself if it has the wrong file
-- [ ] Downloads, so that nobody has to build them
 
 ## Credits and license
 

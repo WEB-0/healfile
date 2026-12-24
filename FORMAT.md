@@ -1,6 +1,6 @@
 # The healfile format
 
-This is a draft. It can still change until the first release. The checksum is new since 24 December 2026. Files that were protected before have to be protected again.
+This is the format of release 0.1.0. A later release can have another one. The programs of 0.1.0 still restore what they protected, so keep them with your files.
 
 ## Writing
 
