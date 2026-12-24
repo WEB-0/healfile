@@ -137,15 +137,16 @@ function isText (bytes) {
 }
 
 // Takes a file, or a promise of the sample, which has no name. The worker begins anew, and nothing of the file before is left.
-let newest = 0
+let asked = 0, opened = 0
 async function open (source) {
   if (!source) return
-  const turn = ++newest, blob = await source
+  const turn = ++asked, blob = await source
   let bytes, opens
   if (blob.size <= LARGEST) bytes = await blob.arrayBuffer().then(buffer => new Uint8Array(buffer), () => null)
   if (bytes && blob.type.startsWith('image/')) opens = await picture(bytes, blob.type)
-  if (turn !== newest) return // Another one was chosen in the meantime.
+  if (turn < opened) return // One that was chosen later is already open.
   if (!bytes) { state.problem = blob.size > LARGEST ? 'large' : 'unreadable'; return }
+  opened = turn
   file = { name: blob.name, bytes, type: blob.type, kind: opens ? 'picture' : isText(bytes) ? 'text' : 'data' }
   worker?.terminate()
   worker = new Worker('worker.js', { type: 'module' })
@@ -155,7 +156,7 @@ async function open (source) {
   waiting = true
   state.busy = ''
   offer()
-  delete state.problem
+  if (turn === asked) delete state.problem // Otherwise it is about one that was chosen later.
 }
 const sample = () => open(fetch('earth.jpg').then(answer => answer.blob()))
 

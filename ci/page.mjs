@@ -214,6 +214,11 @@ await Promise.all([
     await page.locator('.if-large').first().waitFor()
     await move(page, 'amount', 5, 'same')
     await check(page, text)
+    // One that can't be used doesn't keep the photo away, and the words about it stay.
+    const slow = await open('en-US', 1280, 'slow/')
+    await drop(slow, 'large', 20_000_001)
+    await slow.waitForSelector('#damaged img')
+    assert(await slow.locator('.if-large').first().isVisible())
   },
   async function languages () {
     for (const [locale, path, language] of [['ko-KR', '', 'ko'], ['en-US', '?lang=ko', 'ko'], ['fr-FR', '', 'en']]) {
