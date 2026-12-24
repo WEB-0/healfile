@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """protect / restore: a file that survives damage. It is tested against the proved programs, and has the format of ../FORMAT.md.
 
-  python3 heal.py protect < photo.jpg  > photo.heal
-  python3 heal.py restore < photo.heal > photo.jpg      (exit 2 and no output if no file fits)
+  python3 heal.py protect photo.jpg photo.heal
+  python3 heal.py restore photo.heal photo-again.jpg      (exit 2 and no output if no file fits)
+
+It never writes over a file that exists.
 
 A word is 223 bytes of the file and 32 bytes for repair. There are n = size // 223 + 1 words, side by side:
 byte p of the output belongs to word p % n. After the file come a byte 1 and zeros, up to 223 * n bytes.
@@ -95,8 +97,10 @@ def restore(stored, size=SIZE, checks=CHECKS):
     return file[:-1]
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["protect"], ["restore"]): sys.exit(__doc__)
-    data = sys.stdin.buffer.read()
-    out = protect(data) if sys.argv[1] == "protect" else restore(data)
-    if out is None: print("too much damage, or not a protected file", file=sys.stderr); sys.exit(2)
-    sys.stdout.buffer.write(out)
+    if len(sys.argv) != 4 or sys.argv[1] not in ("protect", "restore"): sys.exit(__doc__)
+    try:
+        with open(sys.argv[2], "rb") as file: data = file.read()
+        out = protect(data) if sys.argv[1] == "protect" else restore(data)
+        if out is None: print("too much damage, or not a protected file", file=sys.stderr); sys.exit(2)
+        with open(sys.argv[3], "xb") as file: file.write(out)                 # x: only if there is no such file
+    except OSError as error: sys.exit(str(error))

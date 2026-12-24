@@ -15,8 +15,8 @@
 ```sh
 git clone https://github.com/WEB-0/healfile.git
 cd healfile
-python3 python/heal.py protect < 사진.jpg > 사진.heal
-python3 python/heal.py restore < 사진.heal > 되살린사진.jpg
+python3 python/heal.py protect 사진.jpg 사진.heal
+python3 python/heal.py restore 사진.heal 되살린사진.jpg
 ```
 
 증명된 프로그램은 AVX2를 지원하는 x86-64 리눅스에서 돌아갑니다. 아직 내려받을 수 있는 실행 파일이 없어서 직접 빌드해야 합니다. 메모리 16GB가 필요하고, 처음에는 15분쯤 걸립니다.
@@ -27,6 +27,8 @@ bazel build //protect //restore   # 증명을 모두 검사하며 빌드한다
 bazel-bin/protect/protect < 사진.jpg > 사진.heal
 bazel-bin/restore/restore < 사진.heal > 되살린사진.jpg
 ```
+
+**원본 위에 덮어쓰지 마세요.** `>` 뒤에 적은 파일은 `restore`가 시작하기도 전에 셸이 비웁니다. 그때 너무 많이 망가져 있으면 원본까지 잃습니다. 파이썬 버전은 이미 있는 파일에는 쓰지 않습니다.
 
 GitHub의 컴퓨터에서 20MB 파일로 재 보니 `protect`는 1초, `restore`는 2.3초 걸렸습니다. 6%를 덮어쓴 파일을 되살릴 때는 14.5초 걸렸습니다.
 

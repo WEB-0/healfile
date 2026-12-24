@@ -15,8 +15,8 @@ This version in Python 3 runs anywhere and has the same format. It isn't proved,
 ```sh
 git clone https://github.com/WEB-0/healfile.git
 cd healfile
-python3 python/heal.py protect < photo.jpg > photo.heal
-python3 python/heal.py restore < photo.heal > photo-again.jpg
+python3 python/heal.py protect photo.jpg photo.heal
+python3 python/heal.py restore photo.heal photo-again.jpg
 ```
 
 The proved programs run on Linux on an x86-64 processor with AVX2. There is no download yet. Building them takes 16 GB of memory, and about a quarter of an hour the first time.
@@ -27,6 +27,8 @@ bazel build //protect //restore   # checks every proof
 bazel-bin/protect/protect < photo.jpg > photo.heal
 bazel-bin/restore/restore < photo.heal > photo-again.jpg
 ```
+
+**Never write over the original.** The shell empties the file behind `>` before `restore` even starts. If too much is damaged then, you lose the original as well. The Python version never writes over a file that exists.
 
 With a file of 20 MB on GitHub's machines, `protect` took 1 second, and `restore` 2.3. It took 14.5 with 6 % overwritten.
 

@@ -2,11 +2,32 @@
 """Tries heal.py on random files with random damage, for 20 seconds."""
 
 import os
+import pathlib
 import random
+import subprocess
 import sys
+import tempfile
 import time
 
+import heal
 from heal import protect, restore
+
+
+def run(folder, *names):
+    return subprocess.run([sys.executable, heal.__file__, *names], cwd=folder, stderr=subprocess.DEVNULL).returncode
+
+
+# It writes only a new file, and only one that fits.
+with tempfile.TemporaryDirectory() as name:
+    folder = pathlib.Path(name)
+    file = os.urandom(5000)
+    (folder / "photo").write_bytes(file)
+    assert run(folder, "protect", "photo", "stored") == 0
+    assert run(folder, "restore", "stored", "again") == 0 and (folder / "again").read_bytes() == file
+    assert run(folder, "restore", "stored", "photo") == 1 and (folder / "photo").read_bytes() == file
+    (folder / "stored").write_bytes(os.urandom(255 * 23))
+    assert run(folder, "restore", "stored", "photo") == 2 and (folder / "photo").read_bytes() == file
+    assert run(folder, "restore", "stored", "new") == 2 and not (folder / "new").exists()
 
 rng = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
 end = time.monotonic() + 20
