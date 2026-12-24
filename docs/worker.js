@@ -28,5 +28,6 @@ onmessage = ({ data }) => {
   const restored = restore(damaged)
   const time = performance.now() - start
   const same = restored !== null && restored.length === file.length && restored.every((byte, p) => byte === file[p])
-  postMessage({ from, length, damaged, restored, same, time, worst: wrong.reduce((a, b) => Math.max(a, b), 0) })
+  const mended = wrong.reduce((a, b) => a + b, 0), worst = wrong.reduce((a, b) => Math.max(a, b), 0)
+  postMessage({ from, length, damaged, restored, same, time, mended, worst })
 }

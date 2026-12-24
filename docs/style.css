@@ -26,6 +26,7 @@
   --column: 36px;
 }
 @supports (height: 1svh) { :root { --high: 100svh } }
+@media (forced-colors: active) { .machine { forced-color-adjust: none } }
 @media (prefers-color-scheme: dark) {
   :root { --ground: #1b1d20; --paper: #26292d; --ink: #eceef0; --soft: #a7aeb5; --line: #3b4046; --focus: #7db8ff; --file: #d3d8dc }
 }
@@ -66,8 +67,9 @@ figure { min-width: 0 }
 .frame > p { display: none; place-content: center; padding: 16px; font-weight: 700; text-wrap: balance }
 html[data-result] .frame > :empty + p { display: grid }
 #damaged:empty + p { background: var(--damage); color: var(--on) }
+#restored:empty + p { background: var(--ground); border: 2px dashed var(--line); border-bottom: 0 }
 .frame img { display: block; width: 100%; height: 100%; object-fit: contain }
-pre { font: 13px/17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 11px; white-space: pre-wrap; overflow-wrap: anywhere }
+pre { --line-height: 17px; font: 13px/var(--line-height) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 11px 0; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; height: calc(round(down, 100% - 8px, var(--line-height)) + 8px) } /* only whole lines */
 mark { background: var(--damage); color: var(--on); unicode-bidi: isolate }
 #restored mark { background: var(--repair) }
 figcaption { height: var(--plate); line-height: var(--plate); font-weight: 700; font-size: 15px; color: var(--on); background: var(--damage) }
@@ -89,6 +91,7 @@ html[data-result=refused] figure:last-child figcaption, html[data-result=refused
 .bar { position: relative; height: var(--bar); background: linear-gradient(to right, var(--file) calc(100% * var(--size)), var(--repair) 0); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none }
 #place { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none } /* page.js moves it, or the keys do */
 .stretch { position: absolute; top: 0; bottom: 0; left: calc(100% * var(--from)); width: calc(100% * var(--share)); background: var(--noise), var(--damage); image-rendering: pixelated; box-shadow: -3px 0 var(--ground), 3px 0 var(--ground); cursor: grab }
+.stretch:active { cursor: grabbing }
 .stretch::before, .stretch::after { content: ''; position: absolute; top: calc(50% - 8px); width: 9px; height: 16px; background: var(--ground) }
 .stretch::before { right: calc(100% + 11px); clip-path: polygon(0 50%, 100% 0, 100% 100%) }
 .stretch::after { left: calc(100% + 11px); clip-path: polygon(100% 50%, 0 0, 0 100%) }
@@ -114,10 +117,11 @@ html[data-result=refused] figure:last-child figcaption, html[data-result=refused
 
 /* A result that takes longer than a moment makes way for a word about it. */
 .result { position: relative; min-height: 50px }
-.result strong { display: block; letter-spacing: -.01em }
-.wait { position: absolute; inset: 0; font-weight: 700; visibility: hidden }
+.result strong { letter-spacing: -.01em }
+.wait { position: absolute; inset: 0; visibility: hidden }
 html[data-busy] .result p { visibility: hidden; transition: visibility 0s .3s }
 html[data-busy] .result .wait { visibility: visible }
+html[data-busy] #restored { opacity: .3; transition: opacity 0s .3s }
 
 /* What else can be done with it */
 .files { order: 2; display: grid; gap: 28px; padding: 24px var(--edge) }
@@ -126,12 +130,13 @@ html[data-busy] .result .wait { visibility: visible }
 label.button { background: var(--ink); color: var(--ground) }
 #file:focus-visible + .button { outline: 3px solid var(--focus); outline-offset: 2px }
 noscript { display: block; padding: 0 var(--edge) 12px; font-weight: 700 }
-code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink) }
+code { font: .92em/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+.files code { font-size: 14px; line-height: 1.5; color: var(--ink) }
 
 /* The table, and the one column of it that is hit the most */
 .why { order: 3; padding: 40px var(--edge); display: grid; gap: 20px }
 .text { display: grid; gap: 12px }
-.drawing { display: grid; grid-template-columns: 1fr 48px var(--column) 86px; height: calc(255 * var(--row)) }
+.drawing { display: grid; grid-template-columns: 1fr 44px var(--column) 98px; height: calc(255 * var(--row)) }
 .table { position: relative; background: linear-gradient(var(--file) 87.45%, var(--repair) 0) }
 .band { position: absolute; inset: 0; background: var(--noise), var(--damage); image-rendering: pixelated;
   --left: calc(100% * var(--first)); --right: calc(100% * var(--end)); --one: calc(100% / 255); --top: calc(var(--one) * var(--begin)); --bottom: calc(var(--one) * var(--last));
@@ -153,20 +158,28 @@ code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 footer { flex-wrap: wrap; gap: 4px 24px; padding-block: 24px 40px; font-size: 14px }
 footer a { line-height: 44px }
 
+/* When the page opens, each colour rises from the bar to its picture. */
+@media (prefers-reduced-motion: no-preference) {
+  .flow i { mask: linear-gradient(#000, #000) bottom / 100% 100% no-repeat; animation: rise .45s ease-out backwards }
+  .flow .healed { animation-delay: .2s }
+  @keyframes rise { from { mask-size: 100% 0 } }
+}
+
 html[data-drop] .machine { outline: 6px dashed var(--damage); outline-offset: -6px }
 @media (hover: none) { .if-mouse { display: none } }
 @media (max-height: 500px) { .controls { position: static } } /* a phone on its side has no room to spare */
 
 @media (min-width: 760px) {
   :root { --edge: 0px; --gap: 8px; --plate: 32px; --bar: 46px; --funnel: clamp(48px, var(--high) * .08, 96px); --row: 1.6px; --column: 52px; --wide: min(100vw - 64px, max(680px, (var(--high) - 316px - var(--funnel)) * 8 / 3), 1240px) }
-  html { scroll-padding-top: 170px }
+  html { font-size: 17px; scroll-padding-top: 170px }
   body { width: var(--wide); margin: 0 auto }
   header { height: 44px }
   h1 { font-size: clamp(30px, var(--wide) * .044, 48px); line-height: 1.2; padding-bottom: 0; align-items: end }
   html[lang=ko] h1 { font-size: clamp(30px, var(--wide) * .0325, 40px); line-height: 1.5 }
   h1 > *, h1 > :last-child { padding: 0 }
-  figcaption, figure:last-child figcaption { padding-left: 14px }
-  pre { padding: 12px 14px }
+  figcaption, figure:last-child figcaption { padding-left: 14px; font-size: 16px }
+  pre { --line-height: 20px; font-size: 15px; padding-inline: 14px }
+  .amount label, .result strong { font-size: 20px }
   .lead, .settings, .files, .why, .proof { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--gap); align-items: start }
   .lead { order: 0; padding: 0 0 12px }
   .legend { padding-bottom: 8px }

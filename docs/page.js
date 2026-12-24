@@ -37,7 +37,7 @@ function receive ({ data, target }) {
   else delete state.busy
   state.result = data.same ? 'same' : 'refused'
   state.hit = !data.length ? 'nothing' : data.from < file.bytes.length ? 'file' : 'added'
-  write('length', data.length.toLocaleString('en'))
+  write('mended', data.mended.toLocaleString('en'))
   write('time', Math.ceil(data.time).toLocaleString('en'))
   write('worst', data.worst)
   root.style.setProperty('--worst', data.worst)
