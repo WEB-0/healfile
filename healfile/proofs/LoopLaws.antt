@@ -2,16 +2,19 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.coilmend.specs.Bytes use AreBytes
-from Rattle.coilmend.specs.Code use parity
+from Rattle.coilmend.specs.Code use IsCodeword, parity
 from Rattle.coilmend.specs.Mend use IsNear
-from Rattle.healfile.crate.proofs.FormatLaws use get-table, inside, length-table, length-word
+from Rattle.healfile.crate.proofs.Distance use distance
+from Rattle.healfile.crate.proofs.FormatLaws use
+    get-table, length-table, length-word, no-differences
 from Rattle.healfile.specs.Format use column, table, word
 from Rattle.healfile.specs.Steps use
-    AreLong, AreMended, IsLost, ended, if_ended, neither, see, seen, unpadded
+    AreLong, AreMended, ended, if_ended, neither, see, seen, unpadded
 from native.List use
     get_elem?, get_or, get_or-append, get_or-append_right, length, length-append, take, take-length,
     take-suc
 from native.Nat use div-lt_iff_lt-mul, eq-or-lt_of_le, mod-lt, suc-mul
+from std.Bool use Bool, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use Option, none, some, some-injective
@@ -112,16 +115,6 @@ mod _ (parts : List (List ℕ)) (part shown : List ℕ) (at n m : ℕ) (count-n 
       ∙ ap (λ from-part. get_or from-part (at / length parts) 0) (sym the-part)
       ∙ ap (λ k. get_or (get_or parts (k % length parts) []) (k / length parts) 0) is
 
--- The place of the next byte that `column` takes, and why there is one.
-pub next-place : (height n which count long at : ℕ)
-    → which < n
-    → height * n ≤ long
-    → at ≡ count * n + which
-    → count < height
-    → at < long
-next-place height n which count long at small fits is low =
-    omega (inside height n count which low small, fits, is)
-
 pub further : (n which count at : ℕ) → at ≡ count * n + which → at + n ≡ suc count * n + which
 further n which count at is = omega (is, suc-mul count n)
 
@@ -149,6 +142,23 @@ words-are-long n body parts are at low =
         ((div-lt_iff_lt-mul {k = n} {x = at} {y = 255} omega).1 low))
 
 -- ---- The words of `restore`
+
+-- A word that is valid already is the only one near itself. The code sees it through a borrow, as `shown`.
+mod _ (torn shown : List ℕ) (answer : Bool) (are : AreBytes torn) (same : shown ≡ torn)
+    (is-valid : answer ≡ true) (valid : answer ≡ true → IsCodeword 32 shown) where
+  holds : IsCodeword 32 torn
+  holds = subst (IsCodeword 32) same (valid is-valid)
+
+  pub near-itself : (word : List ℕ) → some torn ≡ some word → IsNear 32 torn word
+  near-itself word is =
+      subst (IsNear 32 torn) (some-injective torn word is)
+        (are, refl, omega (no-differences torn), holds)
+
+  pub only-itself :
+      (near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → some torn ≡ some near
+  only-itself near short is-near =
+      ap some (
+        distance 32 torn near are is-near.0 (sym is-near.1) short holds is-near.3 (omega is-near.2))
 
 pub next-mended :
     (n : ℕ) (stored : List ℕ) (parts : List (List ℕ)) (torn part : List ℕ) (it : Option (List ℕ))
@@ -191,36 +201,6 @@ next-mended n stored parts torn part it is given near only before which low =
           (subst (IsRight (length parts)) (sym last) here)
     go (inr less) =
         subst (IsRight which) (sym (get_or-append parts [ part ] [] which less)) (before which less)
-
-pub lost-here : (n : ℕ) (stored torn : List ℕ) (which : ℕ) (it : Option (List ℕ))
-    → which < n
-    → torn ≡ column 255 n stored which
-    → it ≡ none
-    → ((near : List ℕ) → length torn ≤ 255 → IsNear 32 torn near → it ≡ some near)
-    → IsLost n stored
-lost-here n stored torn which it low is nothing only = (which, low,
-    λ near is-near. none-some near (
-      sym nothing
-      ∙ only near
-          (omega (ap length is, length-table 255 λ place. get_or stored (place * n + which) 0))
-          (subst (λ word. IsNear 32 word near) (sym is) is-near)))
-  where
-    none-some : (near : List ℕ) → none ≡ some near → ⊥
-    none-some near is = absurd cc
-
--- The words that `mended` gives are long enough to take the file from them.
-pub mended-are-long : (n : ℕ) (stored : List ℕ) (parts : List (List ℕ))
-    → length parts ≡ n
-    → AreMended n stored parts
-    → AreLong (223 * n) parts
-mended-are-long n stored parts count are at low =
-    let some-words : 0 < length parts = omega (low, count) in
-    let long : length (get_or parts (at % length parts) []) ≡ 255 =
-      (are (at % length parts) (mod-lt at some-words)).0.1
-      ∙ length-table 255 λ place. get_or stored (place * n + at % length parts) 0 in
-    let place : at / length parts < 223 =
-      (div-lt_iff_lt-mul {k = length parts} {x = at} {y = 223} some-words).1 (omega (low, count)) in
-    omega (long, place)
 
 -- ---- The padded file, from its end
 

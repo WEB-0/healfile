@@ -8,6 +8,7 @@
 use coilmend::{code, mend};
 
 ghost { from Rattle.coilmend.specs.Bytes use AreBytes };
+ghost { from Rattle.coilmend.specs.Mend use IsNear };
 ghost { use Rattle.healfile.specs.Format as format };
 ghost { use Rattle.healfile.specs.Steps as steps };
 ghost { from native.List use length };
@@ -103,12 +104,23 @@ fn mended(stored: &[u8], n: usize) -> Option<Vec<Vec<u8>>>
     let mut words = Vec::with_capacity(n);
     'words: while words.len() < n {
         let torn = column(stored, WORD, n, words.len());
-        let Some(word) = mend::mend(&torn, CHECKS) else {
+        let Some(word) = nearest(torn) else {
             return None
         };
         words.push(word);
     }
     Some(words)
+}
+
+/// The valid word that differs from this one in at most 16 places. Mending takes long, and most words are valid already.
+fn nearest(torn: Vec<u8>) -> Option<Vec<u8>>
+    ensures near { (word : _) → result ≡ Some word → IsNear 32 torn word }
+    ensures found { (near : _) → length torn ≤ 255 → IsNear 32 torn near → result ≡ Some near }
+{
+    if code::is_codeword(&torn, CHECKS) {
+        return Some(torn);
+    }
+    mend::mend(&torn, CHECKS)
 }
 
 /// Takes away the zeros at the end and the 1 before them. Gives `None` if there is no such 1.

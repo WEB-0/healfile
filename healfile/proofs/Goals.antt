@@ -6,6 +6,8 @@ from Prim.Native.Nat use suc, ◌%◌, ◌*◌, ◌+◌, ◌/◌
 from Rattle.coilmend.specs.Code use parity, remainder
 from Rattle.healfile.crate.needs use
     column-places-preserved-goal, mended-words-preserved-goal,
+    nearest-returns-then-is_codeword-clause-found-goal,
+    nearest-returns-then-is_codeword-clause-near-goal,
     protect-column-word-requires-clause-enough-goal, protect-overflow_mul-result-goal,
     protect-returns-goal, protect-weave-requires-goal, protect-words-init-goal,
     protect-words-preserved-goal, protect-words-smaller-goal, restore-returns-clause-fits-goal,
@@ -16,7 +18,8 @@ from Rattle.healfile.crate.needs use
     weave-in_bounds-value-goal
 from Rattle.healfile.crate.proofs.LoopLaws use
     bytes-of-items, drop-one, drop-other, drop-zero, further, get-of-found, grown-all, in-reach,
-    less-to-do, next-byte, next-mended, next-word, nothing-yet, one-more, words-are-long
+    less-to-do, near-itself, next-byte, next-mended, next-word, nothing-yet, one-more, only-itself,
+    words-are-long
 from Rattle.healfile.crate.proofs.ProtectLaws use all-written, body-of, length-resized
 from Rattle.healfile.crate.proofs.RestoreLaws use
     it-fits, it-is-the-file, no-whole-words, not-lost, nothing-fits, whole-words
@@ -221,12 +224,26 @@ mended-words-preserved known =
     (omega only (ap length known.push.ensures.value, length-append so-far [ part ],
         known.len.ensures.value, known.words-test.is),
       subst (AreMended n stored) (sym known.push.ensures.value) (
-        next-mended n stored so-far known.deref.result.now part known.mend-word.result
-          (known.deref.ensures.value
-            ∙ known.column-torn.ensures.value
-            ∙ ap (column 255 n stored) known.len-2.ensures.value)
-          known.in-Some.is known.mend-word.ensures.near known.mend-word.ensures.found
+        next-mended n stored so-far known.column-torn.result part known.nearest-word.result
+          (known.column-torn.ensures.value ∙ ap (column 255 n stored) known.len-2.ensures.value)
+          known.in-Some.is known.nearest-word.ensures.near known.nearest-word.ensures.found
           known.words.invariant.1))
+
+pub nearest-returns-then-is_codeword-clause-near :
+    nearest-returns-then-is_codeword-clause-near-goal {𝓁}
+nearest-returns-then-is_codeword-clause-near known =
+    let torn = known.args.torn in
+    near-itself torn known.deref.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+      known.if-is_codeword.is known.is_codeword.ensures.valid
+
+pub nearest-returns-then-is_codeword-clause-found :
+    nearest-returns-then-is_codeword-clause-found-goal {𝓁}
+nearest-returns-then-is_codeword-clause-found known =
+    let torn = known.args.torn in
+    only-itself torn known.deref.result.now known.is_codeword.result
+      (bytes-of-items torn known.ranges.torn-facts.1) known.deref.ensures.value
+      known.if-is_codeword.is known.is_codeword.ensures.valid
 
 pub unpadded-returns-then-last-eq1 : unpadded-returns-then-last-eq1-goal {𝓁}
 unpadded-returns-then-last-eq1 known =
