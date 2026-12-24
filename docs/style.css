@@ -134,6 +134,7 @@ html[data-busy] #restored, #download:not([href]) { opacity: .3; transition: opac
 .files p { color: var(--soft) }
 .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; margin: 0 8px 8px 0; border: 2px solid var(--ink); background: none; color: inherit; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer }
 label.button { background: var(--ink); color: var(--ground) }
+#file { scroll-margin-bottom: 44px } /* Its label is what one sees. */
 #file:focus-visible + .button { outline: 3px solid var(--focus); outline-offset: 2px }
 noscript { display: block; padding: 0 var(--edge) 12px; font-weight: 700 }
 code { font: .92em/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
@@ -192,11 +193,14 @@ html[data-drop]::after { content: ''; position: fixed; inset: 0; z-index: 2; bor
   .amount { margin-right: 40px }
   .why { grid-template-rows: auto 1fr; row-gap: 12px }
   .text, .files > :first-child, .proof > :first-child { padding-right: 40px }
-  .drawing { grid-area: 1 / 2 / 3; grid-template-columns: 1fr 72px var(--column) minmax(min-content, 130px) }
+  .drawing { grid-area: 1 / 2 / 3; grid-template-columns: 1fr 56px var(--column) minmax(min-content, 130px) }
 }
 
 /* A phone on its side has no room to spare. The controls don't stick, and the pictures are low, so that all of it is in sight. */
-@media (max-height: 500px) { .controls { position: relative } }
+@media (max-height: 500px) {
+  html { scroll-padding-top: 24px }
+  .controls { position: relative }
+}
 @media (max-height: 500px) and (min-width: 640px) and (pointer: coarse) {
   :root { --funnel: 24px }
   .frame { aspect-ratio: 3; background: none }

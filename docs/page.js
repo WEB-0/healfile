@@ -244,7 +244,12 @@ $('sample').onclick = () => { // This button disappears, so the one beside it ge
 }
 ondragover = event => { event.preventDefault(); if (event.dataTransfer.types.includes('Files')) state.drop = '' }
 ondragleave = event => { if (!event.relatedTarget) delete state.drop }
-ondrop = event => { event.preventDefault(); delete state.drop; open(event.dataTransfer.files[0]) }
+ondrop = event => {
+  event.preventDefault()
+  delete state.drop
+  $('file').value = '' // It would still name the file before.
+  open(event.dataTransfer.files[0])
+}
 
 draw()
 sample()
