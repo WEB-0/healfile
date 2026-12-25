@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, or if up to 3 % are lost or added in one place, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [less than 1 in 100 million](#limits), unless an older version is mixed in.
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, or if up to 3 % are lost or added in one place, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [less than 1 in 100 million](#limits), unless another protected file is mixed in, such as an older version.
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -37,11 +37,13 @@ The programs take no file names themselves, so without `<` they wait for input. 
 | 2 | `restore` can't tell what the file was: there is too much damage, this never was a protected file, or two files fit after bytes were lost or added. The new file is empty. |
 | any other | The program couldn't run, or it was stopped, for example because memory ran out. Delete the new file. |
 
-If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. It has to be as long as the file:
+If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. Make it as long as the file, since `restore` can bring back only half as much if bytes are missing:
 
 ```sh
 ddrescue --extend-outfile=$(stat -c %s photo.heal) photo.heal copy.heal copy.map
 ```
+
+If the end of the protected file is missing, for example because a download broke off, `restore` gets back up to 3 % of it. With up to 6 % missing, first make a copy as long as the whole file was, and restore that. If it was 175185 bytes long, `truncate -s 175185 copy.heal` does this. With up to 12 % missing, the original itself is still whole at the front.
 
 With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten, or with one byte lost, it takes 10 to 25.
 
@@ -52,9 +54,9 @@ python3 healfile-v0.2.0/python/heal.py protect photo.jpg photo.heal
 python3 healfile-v0.2.0/python/heal.py restore photo.heal photo-again.jpg
 ```
 
-`heal.py` never writes over a file that exists, but ends with an error. It is slow if there is much damage: 20 MB with 6 % overwritten, or with one byte lost, take a minute or two.
+`heal.py` ends with the same statuses, and says what went wrong. It never writes over a file that exists, and never leaves a half file, so there is nothing to delete. It is slow if there is much damage, or if bytes were lost or added: 20 MB with 6 % overwritten, or with one byte lost, take a minute or two.
 
-**Keep the archive too, in two places.** It has everything you need to get your files back, even if a later release has another format. But nothing repairs the archive itself.
+**Keep the archive too, in two places.** It has everything you need to get your files back, even if a later release has another format. But nothing repairs the archive itself. This release has the same format as the first one, so it restores what that one protected as well.
 
 ### Check the download, or build it yourself
 
@@ -121,7 +123,7 @@ You don't have to read the proofs, since every build checks them. To know what t
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered. A block that is missing is covered from about 114 KB on.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
 - Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
-- If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
+- If much of the damaged file comes from another protected file, you can get that one, with status 0, since its checksum is right. That can be an older version, if writing the new one over it stopped halfway. And if you protected a file twice, and about 10 to 15 % are missing at the end, you can get the innermost file at once.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.
 
@@ -129,6 +131,6 @@ You don't have to read the proofs, since every build checks them. To know what t
 
 The hardest theorem, that a word of 255 bytes with up to 16 wrong ones can be mended, and the code that does it are the work of the [coilmend](https://github.com/iluebbe/coilmend) authors. Their library is in the folder [coilmend](coilmend), as [NOTICE](NOTICE) says.
 
-[OpenAI Codex](https://github.com/codex) tested the [browser demo](https://web-0.github.io/healfile/) and compared its JavaScript implementation with the Rattle programs on 36 files.
+[OpenAI Codex](https://github.com/codex) tested the [browser demo](https://web-0.github.io/healfile/) and compared its JavaScript implementation with the Rattle programs of the first release on 36 files.
 
 [Apache License 2.0](LICENSE)
