@@ -38,13 +38,13 @@ If bytes were lost or added, all the bytes behind them have moved, and the steps
 
 This gives the original if one run of up to `8 * n` bytes was lost, wherever it was, or if up to `8 * n` bytes were added in one place, or both at the same place, unless another file with a right checksum comes out by chance. One of the 18 places is always at most 8 rows of `n` bytes away from the damage. With that one, the wrong bytes are again one run of up to `16 * n`.
 
-Most tries fail at the first word that you look at. It is quickest to start with the last ones: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them. After that, look at a few words from all over the file.
+Most tries fail at the first word that you look at. It is quickest to start with the last words: with the bytes for repair left out, there are at most 222 zeros at the end, and a 1 before them. After that, look at a few words from all over the file.
 
 ## When a wrong file comes out
 
 If a word has more than 16 wrong bytes, step 2 of reading almost always refuses, but it can also find another valid word. For a word of random bytes the chance is about 1 in 38 trillion. It is far higher if the file is mostly zeros and its end is overwritten with zeros, since a word of zeros is valid. This is what the checksum is for: if a wrong file comes out by chance, its checksum is right only about once in 4 billion times. After bytes were lost or added, there can be several such files to check, up to about 20, since there are many places to try.
 
-The checksum can't help if at most 16 bytes of each word differ from another protected file, as they are or once the length is set right. That can happen when a new version was only partly written over an older one, or when a file was protected twice and its end is missing. Then that other file comes out, and its checksum is right. The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows all of this.
+The checksum can't help if at most 16 bytes of each word differ from the protected form of another file, as they are or once the length is set right. That can happen when a new version was only partly written over an older one, or when a file was protected twice and its end is missing. Then that other file comes out, and its checksum is right. The checksum doesn't show either that someone changed the file on purpose. A hash of the original shows all of this.
 
 ## Test values
 

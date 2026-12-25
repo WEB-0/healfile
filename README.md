@@ -37,13 +37,20 @@ The programs take no file names themselves, so without `<` they wait for input. 
 | 2 | `restore` can't tell what the file was: there is too much damage, this never was a protected file, or two files fit after bytes were lost or added. The new file is empty. |
 | any other | The program couldn't run, or it was stopped, for example because memory ran out. Delete the new file. |
 
-If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. Make it as long as the file, since `restore` can bring back only half as much if bytes are missing:
+If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. Make it as long as the file, since `restore` copes with only half as much damage if bytes are missing:
 
 ```sh
 ddrescue --extend-outfile=$(stat -c %s photo.heal) photo.heal copy.heal copy.map
 ```
 
-If the end of the protected file is missing, for example because a download broke off, `restore` gets back up to 3 % of it. With up to 6 % missing, first make a copy as long as the whole file was, and restore that. If it was 175185 bytes long, `truncate -s 175185 copy.heal` does this. With up to 12 % missing, the original itself is still whole at the front.
+If the end of the protected file is missing, for example because a download broke off, `restore` still gives the original with up to 3 % missing. With up to 6 %, first make a copy that is as long as the file was before, here 175185 bytes, and restore that:
+
+```sh
+cp photo.heal copy.heal
+truncate -s 175185 copy.heal
+```
+
+With up to 12 % missing, the original itself is still whole at the front.
 
 With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten, or with one byte lost, it takes 10 to 25.
 
@@ -54,7 +61,7 @@ python3 healfile-v0.2.0/python/heal.py protect photo.jpg photo.heal
 python3 healfile-v0.2.0/python/heal.py restore photo.heal photo-again.jpg
 ```
 
-`heal.py` ends with the same statuses, and says what went wrong. It never writes over a file that exists, and never leaves a half file, so there is nothing to delete. It is slow if there is much damage, or if bytes were lost or added: 20 MB with 6 % overwritten, or with one byte lost, take a minute or two.
+`heal.py` has the same statuses 0, 1 and 2, and says what went wrong. It also ends with 1 if memory runs out, or if the new name is taken, since it never writes over a file that exists. After status 1 there is nothing to delete, because it deletes its own unfinished file. It is slow if there is much damage, or if bytes were lost or added: 20 MB with 6 % overwritten, or with one byte lost, take a minute or two.
 
 **Keep the archive too, in two places.** It has everything you need to get your files back, even if a later release has another format. But nothing repairs the archive itself. This release has the same format as the first one, so it restores what that one protected as well.
 
@@ -123,7 +130,7 @@ You don't have to read the proofs, since every build checks them. To know what t
 - A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered. A block that is missing is covered from about 114 KB on.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
 - Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
-- If much of the damaged file comes from another protected file, you can get that one, with status 0, since its checksum is right. That can be an older version, if writing the new one over it stopped halfway. And if you protected a file twice, and about 10 to 15 % are missing at the end, you can get the innermost file at once.
+- If much of the damaged file comes from the protected form of another file, you can get that other file, with status 0, since its checksum is right. That can be an older version, if writing the new one over it stopped halfway. And if you protected a file twice, and then lost about 10 to 15 % of it at the end, a single `restore` can give you the very first file.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.
 
