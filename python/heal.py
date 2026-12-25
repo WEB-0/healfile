@@ -162,11 +162,12 @@ def restore(stored, size=SIZE, checks=CHECKS):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4 or sys.argv[1] not in ("protect", "restore"): sys.exit(__doc__)
+    if os.path.lexists(sys.argv[3]): sys.exit(f"{sys.argv[3]} exists already, and stays as it is") # before all the work
     try:
         with open(sys.argv[2], "rb") as file: data = file.read()
         out = protect(data) if sys.argv[1] == "protect" else restore(data)
         if out is None: print("too much damage, or not a protected file, or two files fit", file=sys.stderr); sys.exit(2)
-        file = open(sys.argv[3], "xb")                                        # x: only if there is no such file
+        file = open(sys.argv[3], "xb")                                        # x: only if there is still no such file
         try:
             with file: file.write(out)
         except BaseException: os.remove(sys.argv[3]); raise                   # no half file, as from a full disk

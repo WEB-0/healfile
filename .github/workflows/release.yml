@@ -2,7 +2,8 @@ name: release
 
 # Releases the version that README.md offers for download. A person starts this by hand on GitHub: Actions, release,
 # Run workflow. It doesn't wait for the workflow "python", so look at the last run of that first. If a proof, the build
-# or the archive is wrong, it stops before the release. Only the job "download" comes after it.
+# or the archive is wrong, it stops before the release. Only the job "download" comes after it. If that one fails by
+# chance, choose "Re-run failed jobs", since a new run stops at the release that is out already.
 #
 # For the next version, put the new pages on a branch, start this there, and move main to it once the release is out. So
 # main never offers a download that doesn't exist yet. A change to the workflows on main can't stop the release then
