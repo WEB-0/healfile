@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 # The first push to main with a toolchain and its options keeps what takes long to build and prove, for all later ones.
+# A new number in the key of the proofs has the next push build all of them from nothing and keep them again.
 # Nothing else uses that: a pull request could put something false into a cache of its own and pass with it later, and
 # the weekly run and a release are there to prove everything again.
 jobs:
@@ -56,7 +57,7 @@ jobs:
         if: github.event_name == 'push'
         with:
           path: ~/bazel-disk
-          key: proved-${{ hashFiles('ci/toolchain.env', '*/BUILD.bazel') }}
+          key: proved-2-${{ hashFiles('ci/toolchain.env', '*/BUILD.bazel') }}
       - run: echo "common --disk_cache=$HOME/bazel-disk" >> user.bazelrc
       - run: ci/programs.sh
       - run: ci/pack.sh

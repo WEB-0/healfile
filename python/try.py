@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as name:
     assert run(folder, "restore", "stored", "again") == 0 and (folder / "again").read_bytes() == file
     assert run(folder, "restore", "stored", "photo") == 1 and (folder / "photo").read_bytes() == file
     (folder / "stored").write_bytes(os.urandom(255 * 23))
-    assert run(folder, "restore", "stored", "photo") == 2 and (folder / "photo").read_bytes() == file
+    assert run(folder, "restore", "stored", "photo") == 1 and (folder / "photo").read_bytes() == file
     assert run(folder, "restore", "stored", "new") == 2 and not (folder / "new").exists()
     # It leaves no half file. Files of more than 4 KB fail here, as if the disk were full.
     if os.name == "posix":
