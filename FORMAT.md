@@ -1,6 +1,6 @@
 # The healfile format
 
-This is the format of release 0.1.0. A later release can have another one. The programs of 0.1.0 still restore what they protected, so keep them with your files.
+This is the format of release 0.2.0. The first release has the same one, and a later release can have another. The programs of 0.2.0 still restore what they protected then, so keep them with your files.
 
 ## Writing
 
@@ -28,7 +28,7 @@ One run of up to `16 * n` bytes hits each word at most 16 times. So whatever is 
 
 ## Reading after bytes were lost or added
 
-If bytes were lost or added, all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The programs of release 0.1.0 don't do this yet.
+If bytes were lost or added, all the bytes behind them have moved, and the steps above refuse. So set the length right first, and try again. The first release doesn't do this.
 
 1. Try each `n` from the length divided by 263, rounded up, to the length divided by 247, rounded down. Leave out the `n` with which the length is `255 * n` already.
 2. With each of them, try the 18 places `0`, `15 * n`, `30 * n` and so on up to `255 * n`.

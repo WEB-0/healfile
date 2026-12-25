@@ -1,6 +1,6 @@
 # healfile
 
-**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [less than 1 in 100 million](#limits), unless an older version is mixed in.
+**A file that comes back after it was damaged.** healfile puts about 14 % of repair data behind a file. If one stretch of up to 6 % goes bad later, or if up to 3 % are lost or added in one place, you still get every byte of the original. With too much damage it refuses. The chance that you get a wrong file instead is [less than 1 in 100 million](#limits), unless an older version is mixed in.
 
 [한국어](README.ko.md) · [Format](FORMAT.md) · [What is proved](#what-is-proved) · [Limits](#limits)
 
@@ -8,22 +8,22 @@
 
 **[Damage a file in your browser](https://web-0.github.io/healfile/)** and watch it come back. The page runs a JavaScript version that isn't proved.
 
-The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). That you get every byte back within this limit doesn't rest on tests. It is proved for every file, down to the bytes of the executables.
+The programs `protect` and `restore` are written in [Rattle](https://github.com/anthropics/rattle). That you get every byte back within these limits doesn't rest on tests. It is proved for every file, down to the bytes of the executables. There is [one exception](#what-is-proved): after bytes were lost or added, another file can fit as well by chance.
 
 > **Early work.** A later release can have another format, and Rattle itself is a research preview without a security audit. Always keep the original somewhere else too.
 
 ## Try it
 
 ```sh
-curl -LO https://github.com/WEB-0/healfile/releases/download/v0.1.0/healfile-v0.1.0-x86_64-linux.tar.gz
-tar xzf healfile-v0.1.0-x86_64-linux.tar.gz
+curl -LO https://github.com/WEB-0/healfile/releases/download/v0.2.0/healfile-v0.2.0-x86_64-linux.tar.gz
+tar xzf healfile-v0.2.0-x86_64-linux.tar.gz
 ```
 
 On Linux, with an x86-64 processor that has AVX2, use the proved programs. They need nothing else to run.
 
 ```sh
-healfile-v0.1.0/protect < photo.jpg > photo.heal
-healfile-v0.1.0/restore < photo.heal > photo-again.jpg
+healfile-v0.2.0/protect < photo.jpg > photo.heal
+healfile-v0.2.0/restore < photo.heal > photo-again.jpg
 ```
 
 **Behind `>`, always give a new name.** The shell empties that file before the program even starts. With the same name on both sides, all of the file is lost, and `protect` still ends with status 0. If you write over the original, and `restore` then finds too much damage, the original is lost as well.
@@ -34,7 +34,7 @@ The programs take no file names themselves, so without `<` they wait for input. 
 |---|---|
 | 0 | It worked. |
 | 1 | A read or a write failed, for example because the disk is full. The new file isn't complete, so delete it. |
-| 2 | `restore` can't tell what the file was: there is too much damage, bytes were [lost or added](#limits), or this never was a protected file. The new file is empty. |
+| 2 | `restore` can't tell what the file was: there is too much damage, this never was a protected file, or two files fit after bytes were lost or added. The new file is empty. |
 | any other | The program couldn't run, or it was stopped, for example because memory ran out. Delete the new file. |
 
 If the disk can't read a part of the protected file any more, `restore` ends with status 1. Then copy the file with [GNU ddrescue](https://www.gnu.org/software/ddrescue/), which goes around that part, and restore the copy. It has to be as long as the file:
@@ -43,16 +43,16 @@ If the disk can't read a part of the protected file any more, `restore` ends wit
 ddrescue --extend-outfile=$(stat -c %s photo.heal) photo.heal copy.heal copy.map
 ```
 
-With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten it takes about 16.
+With a file of 20 MB on GitHub's machines, `protect` takes about 1 second, and `restore` about 3. With 6 % overwritten, or with one byte lost, it takes 10 to 25.
 
 On other computers, use `heal.py`. It needs only Python 3, and has the same format. It isn't proved, but tested against the proved programs. On Windows, write `curl.exe` for `curl`, and `py` for `python3`.
 
 ```sh
-python3 healfile-v0.1.0/python/heal.py protect photo.jpg photo.heal
-python3 healfile-v0.1.0/python/heal.py restore photo.heal photo-again.jpg
+python3 healfile-v0.2.0/python/heal.py protect photo.jpg photo.heal
+python3 healfile-v0.2.0/python/heal.py restore photo.heal photo-again.jpg
 ```
 
-`heal.py` never writes over a file that exists, but ends with an error. It is slow if there is much damage: 20 MB with 6 % overwritten take a minute or two.
+`heal.py` never writes over a file that exists, but ends with an error. It is slow if there is much damage: 20 MB with 6 % overwritten, or with one byte lost, take a minute or two.
 
 **Keep the archive too, in two places.** It has everything you need to get your files back, even if a later release has another format. But nothing repairs the archive itself.
 
@@ -61,13 +61,13 @@ python3 healfile-v0.1.0/python/heal.py restore photo.heal photo-again.jpg
 For each release, GitHub checks every proof from nothing, builds the archive, and signs it. [GitHub's command line](https://cli.github.com) can check that signature, once you have logged in with `gh auth login`:
 
 ```sh
-gh attestation verify healfile-v0.1.0-x86_64-linux.tar.gz --repo WEB-0/healfile
+gh attestation verify healfile-v0.2.0-x86_64-linux.tar.gz --repo WEB-0/healfile
 ```
 
 Building takes 16 GB of memory, and about a quarter of an hour the first time. The programs are then `bazel-bin/protect/protect` and `bazel-bin/restore/restore`.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/WEB-0/healfile.git
+git clone --branch v0.2.0 https://github.com/WEB-0/healfile.git
 cd healfile
 ci/toolchain.sh                        # puts Rattle next to this folder, and bazel if you have none
 export PATH=$PATH:$PWD/../rattle/bin
@@ -75,8 +75,6 @@ bazel build //protect //restore        # checks every proof
 ```
 
 ## What is proved
-
-This is about the code in this repository. Release 0.1.0 doesn't look for lost or added bytes yet, and [its own page](https://github.com/WEB-0/healfile/blob/v0.1.0/README.md#what-is-proved) says what is proved of it.
 
 Of the two executables, for all input:
 
@@ -117,13 +115,12 @@ You don't have to read the proofs, since every build checks them. To know what t
 
 ## Limits
 
-- Release 0.1.0 repairs only bytes that changed in place. If bytes were lost or added, everything behind them moves, and it can't help. The code in this repository already can, if up to 3 % were lost or added in one place. That comes with the next release. To have it now, leave out `--branch v0.1.0` when you [build](#check-the-download-or-build-it-yourself), or use [heal.py](python/heal.py) from this repository, which isn't proved.
-- If bytes were lost or added in several places, the code in this repository usually can't help either.
-- After bytes were lost or added, the code in this repository has to try many places. That takes longer than a usual repair, and someone can make a file with which it takes hours.
+- If bytes were lost or added in several places, `restore` usually can't help.
+- After bytes were lost or added, `restore` has to try many places. That takes longer than a usual repair, and someone can make a file with which it takes hours.
 - It does not help when the whole disk is gone. A second copy on another disk does.
-- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered. A block that is missing is covered only from about 114 KB on, and only by the code in this repository.
+- A small file grows by more than 14 %, to at least 255 bytes. In one of less than about 57 KB, a whole block of 4 KB that goes bad is not covered. A block that is missing is covered from about 114 KB on.
 - With damage in many places, the limit is 16 bytes in each word, not 6 % in total.
-- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, the code in this repository may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
+- Damage beyond the limit can by chance look like the protected form of another file. `restore` notices that by a checksum, but once in about 4 billion times the checksum is right by chance too. Then you get the wrong file, with status 0. If the length has changed as well, `restore` may have to check the checksums of several such files, up to about 20. Even then, the chance of a wrong file is less than 1 in 100 million. These numbers are calculated and tested, not proved.
 - If much of the damaged file comes from an older protected version, for example because writing the new one over it stopped halfway, you can get the older version, with status 0. Its checksum is right.
 - The checksum also can't show that someone changed the file on purpose. To notice any of these last three cases, keep a hash of the original somewhere else, and compare.
 - The whole file has to fit into memory a few times over.
